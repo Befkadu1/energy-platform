@@ -1,0 +1,80 @@
+<div class="page">
+  <app-page-header
+    title="Production analytics"
+    subtitle="Production output and its relationship with energy use. Energy intensity = electricity (kWh) ÷ cement produced (t), both for the same plant boundary and period."
+  />
+
+  @if (kpi(); as k) {
+    <section class="grid grid-kpi">
+      <app-kpi-card label="Cement production" icon="factory" accent="#257de0" [value]="k.cement" unit="t" [caption]="k.operatingDays" />
+      <app-kpi-card label="Clinker production" icon="local_fire_department" accent="#008a17" [value]="k.clinker" unit="t" [caption]="'Kiln produced on ' + k.kilnDays + ' of ' + k.days + ' days'" />
+      <app-kpi-card label="Average daily cement" icon="calendar_view_day" accent="#00b894" [value]="k.avgDaily" unit="t/day" caption="Calendar-day average" />
+      <app-kpi-card label="Cement dispatched" icon="local_shipping" accent="#6a4ce2" [value]="k.dispatch" unit="t" caption="Bagged + bulk dispatch" />
+      <app-kpi-card label="Electricity intensity" icon="speed" accent="#257de0" [value]="k.intensity" unit="kWh/t" [caption]="'Plant kWh per tonne cement · target ' + target()" />
+      <app-kpi-card label="Production against plan" icon="flag" accent="#4b5565" [value]="fmtPct(k.planPct, 0)" [caption]="'Illustrative plan: ' + fmt(k.plan) + ' t for the period'">
+        <app-target-meter [actual]="k.planPct === null ? null : k.planPct * 100" [target]="100" unit="%" [lowerIsBetter]="false" [digits]="0" />
+      </app-kpi-card>
+    </section>
+  }
+
+  <section class="grid grid-2-1">
+    <app-chart-card title="Daily production" subtitle="Cement output by product (t/day) · stacked">
+      <app-chart [options]="dailyChart()" ariaLabel="Daily cement production by product" />
+    </app-chart-card>
+    <app-chart-card title="Product mix" subtitle="Share of cement output in the selected period">
+      <app-segmented-bar [segments]="productMix()" />
+      <p class="note">OPC = Ordinary Portland Cement · PPC = Portland Pozzolana Cement. PPC replaces part of the clinker with pozzolana, which lowers energy per tonne of cement.</p>
+    </app-chart-card>
+  </section>
+
+  <section class="grid grid-2">
+    <app-chart-card title="Monthly production" subtitle="Cement and clinker (t/month) · selected period shaded">
+      <app-chart [options]="monthlyChart()" ariaLabel="Monthly cement and clinker production" />
+    </app-chart-card>
+    @if (trendChart(); as opt) {
+      <app-chart-card title="Production trend" subtitle="7-day moving average (t/day) against the illustrative daily plan">
+        <app-chart [options]="opt" ariaLabel="Production trend" />
+      </app-chart-card>
+    }
+  </section>
+
+  <section class="grid grid-2">
+    @if (intensityChart(); as opt) {
+      <app-chart-card title="Energy consumption per tonne" subtitle="Monthly electricity intensity (kWh/t cement)" footnote="Plant-level intensity moves with clinker stock: months that build clinker stock (kiln running, mills stopped) show higher values; months that grind cement from stock show lower values.">
+        <app-chart [options]="opt" ariaLabel="Monthly electricity intensity" />
+      </app-chart-card>
+    }
+    <app-chart-card title="Production by process" subtitle="Output of each process in its own unit · selected period">
+      <div class="table-wrap">
+        <table mat-table class="data-table" [dataSource]="processRows()">
+          <ng-container matColumnDef="process">
+            <th mat-header-cell *matHeaderCellDef>Process</th>
+            <td mat-cell *matCellDef="let r">
+              <span class="legend-swatch" [style.background]="r.def.color"></span>{{ r.def.name }}
+              <div class="sub">{{ r.def.outputName }}</div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="output">
+            <th mat-header-cell *matHeaderCellDef class="right">Output</th>
+            <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.output) }} {{ r.def.outputUnit }}</td>
+          </ng-container>
+          <ng-container matColumnDef="runHours">
+            <th mat-header-cell *matHeaderCellDef class="right">Run hours*</th>
+            <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.runHours) }} h</td>
+          </ng-container>
+          <ng-container matColumnDef="utilisation">
+            <th mat-header-cell *matHeaderCellDef class="right">Utilisation</th>
+            <td mat-cell *matCellDef="let r" class="right num">{{ fmtPct(r.utilisation, 0) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="intensity">
+            <th mat-header-cell *matHeaderCellDef class="right">kWh / t output</th>
+            <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.intensity, 1) }}</td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="processColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: processColumns"></tr>
+        </table>
+      </div>
+      <p class="note">* Average running hours across parallel units (crushers, cement mills, packers). Intensity per process uses that process's own output, so values are not additive.</p>
+    </app-chart-card>
+  </section>
+</div>

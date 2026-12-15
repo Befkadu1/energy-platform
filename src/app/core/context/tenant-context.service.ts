@@ -1,0 +1,42 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { switchMap } from 'rxjs';
+import { industryProfile } from '../../config/industry-profiles';
+import { TenantService } from '../../services/tenant.service';
+
+/**
+ * Selected company (tenant) and facility. Simulates the multi-tenant
+ * experience only – there is no authentication or data security here.
+ */
+@Injectable({ providedIn: 'root' })
+export class TenantContextService {
+  private readonly tenants = inject(TenantService);
+
+  readonly companies = toSignal(this.tenants.getCompanies(), { initialValue: [] });
+  private readonly selectedCompanyId = signal<string | null>(null);
+  readonly companyId = computed(() => this.selectedCompanyId() ?? this.companies()[0]?.id ?? null);
+  readonly company = computed(() => this.companies().find((c) => c.id === this.companyId()) ?? null);
+
+  readonly facilities = toSignal(
+    toObservable(this.companyId).pipe(switchMap((id) => this.tenants.getFacilities(id ?? ''))),
+    { initialValue: [] },
+  );
+  private readonly selectedFacilityId = signal<string | null>(null);
+  readonly facility = computed(() => {
+    const list = this.facilities();
+    return list.find((f) => f.id === this.selectedFacilityId()) ?? list[0] ?? null;
+  });
+  readonly profile = computed(() => {
+    const facility = this.facility();
+    return facility ? industryProfile(facility.industryProfileId) : null;
+  });
+
+  selectCompany(id: string): void {
+    this.selectedCompanyId.set(id);
+    this.selectedFacilityId.set(null);
+  }
+
+  selectFacility(id: string): void {
+    this.selectedFacilityId.set(id);
+  }
+}

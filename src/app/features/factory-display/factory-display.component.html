@@ -1,0 +1,142 @@
+<div class="tv">
+  <header class="tv-header">
+    <div class="brand">
+      <span class="mark"><mat-icon>bolt</mat-icon></span>
+      <div>
+        <div class="title">{{ company()?.name }} · Energy performance</div>
+        <div class="sub">{{ facility()?.name }}</div>
+      </div>
+    </div>
+    <div class="report">
+      <span class="label">Report day</span>
+      <span class="value">{{ reportDayLabel() }}</span>
+    </div>
+    <div class="meta">
+      <span class="demo-badge"><mat-icon>science</mat-icon>Demonstration data · not a live feed</span>
+      <span class="updated">Data last updated: end-of-day report, {{ reportDayLabel() }} · screen time {{ clock() }}</span>
+    </div>
+  </header>
+
+  @if (rotateSeconds() > 0 && !paused()) {
+    <div class="rotation" aria-hidden="true"><div class="bar" [style.width.%]="progress() * 100"></div></div>
+  }
+
+  <nav class="tabs" aria-label="Display views">
+    @for (v of views; track v.id; let i = $index) {
+      <button type="button" [class.active]="activeIndex() === i" (click)="show(i)">{{ v.label }}</button>
+    }
+  </nav>
+
+  <main class="tv-body">
+    @if (kpi(); as k) {
+      @switch (active().id) {
+        @case ('overview') {
+          <section class="kpis">
+            <div class="kpi">
+              <span class="k-label">Electricity · report day</span>
+              <span class="k-value">{{ k.dayMwh }}<small>MWh</small></span>
+              <span class="k-sub">Month to date {{ k.mtdMwh }} MWh</span>
+            </div>
+            <div class="kpi">
+              <span class="k-label">Energy intensity · report day</span>
+              <span class="k-value">{{ fmt(k.dayIntensity, 1) }}<small>kWh/t</small></span>
+              <span class="k-status" [class]="'k-status ' + k.dayIntensityTone">
+                <mat-icon>{{ toneIcon(k.dayIntensityTone) }}</mat-icon>{{ toneLabel(k.dayIntensityTone) }} · target {{ target() }}
+              </span>
+            </div>
+            <div class="kpi">
+              <span class="k-label">Cement production · {{ monthLabel() }} to date</span>
+              <span class="k-value">{{ k.mtdCement }}<small>t</small></span>
+              <span class="k-sub">Report day {{ k.dayCement }} t · clinker MTD {{ k.mtdClinker }} t</span>
+            </div>
+            <div class="kpi">
+              <span class="k-label">Kiln heat consumption · report day</span>
+              <span class="k-value">{{ fmt(k.thermal, 0) }}<small>kcal/kg</small></span>
+              <span class="k-sub">Target {{ k.thermalTarget }} kcal/kg clinker</span>
+            </div>
+          </section>
+          <section class="row">
+            <div class="panel grow">
+              <div class="panel-head">
+                <h2>Electricity by hour · report day</h2>
+                <span class="sim-badge"><mat-icon>science</mat-icon>Simulated hourly profile</span>
+              </div>
+              @if (hourlyChart(); as opt) {
+                <app-chart [options]="opt" height="clamp(240px, 46vh, 760px)" ariaLabel="Simulated hourly electricity profile" />
+              }
+              <p class="panel-note">Source data is daily. Hourly values are a simulated distribution that adds up to the day's total.</p>
+            </div>
+            <div class="panel side">
+              <h2>Target performance · {{ monthLabel() }}</h2>
+              <div class="target-block">
+                <span class="t-label">Electricity intensity (month to date)</span>
+                <span class="t-value" [class]="'t-value ' + k.mtdIntensityTone">{{ fmt(k.mtdIntensity, 1) }} <small>kWh/t</small></span>
+                <span class="k-status" [class]="'k-status ' + k.mtdIntensityTone">
+                  <mat-icon>{{ toneIcon(k.mtdIntensityTone) }}</mat-icon>{{ toneLabel(k.mtdIntensityTone) }}
+                </span>
+                <app-target-meter [actual]="k.mtdIntensity" [target]="target()" unit="kWh/t" [dark]="true" />
+              </div>
+              <div class="target-block">
+                <span class="t-label">Cement production vs plan (month to date)</span>
+                <span class="t-value">{{ fmtPct(k.planPct, 0) }}</span>
+                <app-target-meter [actual]="k.planPct === null ? null : k.planPct * 100" [target]="100" unit="%" [lowerIsBetter]="false" [digits]="0" [dark]="true" />
+              </div>
+            </div>
+          </section>
+        }
+        @case ('processes') {
+          <section class="row">
+            <div class="panel grow">
+              <h2>Process electricity · report day</h2>
+              <app-chart [options]="processChart()" height="clamp(300px, 66vh, 1100px)" ariaLabel="Electricity by process" />
+            </div>
+            <div class="panel side proc-list">
+              @for (r of processRows(); track r.def.id) {
+                <div class="proc">
+                  <span class="swatch" [style.background]="r.def.color"></span>
+                  <div class="p-main">
+                    <span class="p-name">{{ r.def.name }}</span>
+                    <span class="p-sub">{{ fmt(r.output) }} {{ r.def.outputUnit }} {{ r.def.outputName.toLowerCase() }}</span>
+                  </div>
+                  <div class="p-val">
+                    <span>{{ fmt(r.intensity, 1) }}</span>
+                    <small>kWh/{{ r.def.outputUnit }}</small>
+                  </div>
+                  <span class="p-state" [class.off]="!r.running">{{ r.running ? 'Running' : 'Stopped' }}</span>
+                </div>
+              }
+            </div>
+          </section>
+        }
+        @case ('trends') {
+          <section class="row two">
+            <div class="panel">
+              <h2>Daily electricity · last 30 days</h2>
+              <app-chart [options]="trendChart()" height="clamp(280px, 64vh, 1100px)" ariaLabel="Daily electricity last 30 days" />
+            </div>
+            <div class="panel">
+              <h2>Energy intensity vs target · last 30 days <span class="h-note">(7-day rolling kWh/t cement)</span></h2>
+              @if (intensityChart(); as opt) {
+                <app-chart [options]="opt" height="clamp(280px, 64vh, 1100px)" ariaLabel="Energy intensity versus target" />
+              }
+            </div>
+          </section>
+        }
+      }
+    }
+  </main>
+
+  <div class="controls">
+    <button type="button" (click)="next(-1)" matTooltip="Previous view" aria-label="Previous view"><mat-icon>chevron_left</mat-icon></button>
+    @if (rotateSeconds() > 0) {
+      <button type="button" (click)="togglePause()" [matTooltip]="paused() ? 'Resume rotation' : 'Pause rotation'" [attr.aria-label]="paused() ? 'Resume rotation' : 'Pause rotation'">
+        <mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
+      </button>
+    }
+    <button type="button" (click)="next(1)" matTooltip="Next view" aria-label="Next view"><mat-icon>chevron_right</mat-icon></button>
+    <button type="button" (click)="toggleFullscreen()" matTooltip="Full screen" aria-label="Toggle full screen">
+      <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+    </button>
+    <a routerLink="/overview" matTooltip="Back to application" aria-label="Back to application"><mat-icon>close</mat-icon></a>
+  </div>
+</div>

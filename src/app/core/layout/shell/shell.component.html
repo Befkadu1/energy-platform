@@ -1,0 +1,96 @@
+<mat-sidenav-container class="container">
+  <mat-sidenav
+    class="sidenav"
+    [mode]="isMobile() ? 'over' : 'side'"
+    [opened]="!isMobile() || mobileOpen()"
+    (closedStart)="mobileOpen.set(false)"
+    [fixedInViewport]="isMobile()"
+  >
+    <div class="brand">
+      <span class="brand-mark"><mat-icon>bolt</mat-icon></span>
+      <span class="brand-text">
+        <span class="brand-name">{{ branding.productName }}</span>
+        <span class="brand-tag">{{ branding.tagline }}</span>
+      </span>
+    </div>
+
+    <nav aria-label="Main">
+      @for (section of sections; track section.heading) {
+        <div class="nav-heading">{{ section.heading }}</div>
+        @for (item of section.items; track item.path) {
+          <a
+            class="nav-item"
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            #rla="routerLinkActive"
+            [attr.aria-current]="rla.isActive ? 'page' : null"
+            (click)="closeOnMobile()"
+          >
+            <mat-icon>{{ item.icon }}</mat-icon>
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      }
+      <div class="nav-heading">Display</div>
+      <button class="nav-item" type="button" (click)="openTvDisplay(); closeOnMobile()">
+        <mat-icon>tv</mat-icon>
+        <span>Factory TV display</span>
+        <mat-icon class="ext">open_in_new</mat-icon>
+      </button>
+    </nav>
+
+    <div class="sidenav-footer">
+      <div class="demo-card">
+        <mat-icon>science</mat-icon>
+        <div>
+          <strong>{{ demo.shortNotice }}</strong>
+          <span>{{ demo.periodLabel }}</span>
+        </div>
+      </div>
+    </div>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="content">
+    <mat-toolbar class="toolbar">
+      @if (isMobile()) {
+        <button mat-icon-button aria-label="Open navigation" (click)="mobileOpen.set(true)">
+          <mat-icon>menu</mat-icon>
+        </button>
+      }
+      <div class="crumb">
+        <span class="crumb-title">{{ currentItem()?.label ?? 'Overview' }}</span>
+        <span class="crumb-sub">{{ currentItem()?.description }}</span>
+      </div>
+      <span class="spacer"></span>
+      <app-facility-selector />
+      <app-date-filter />
+      <button mat-icon-button [matMenuTriggerFor]="userMenu" aria-label="User menu" class="avatar-btn">
+        <span class="avatar">EM</span>
+      </button>
+      <mat-menu #userMenu="matMenu" xPosition="before">
+        <div class="menu-heading">Demo user · Energy manager</div>
+        <button mat-menu-item disabled><mat-icon>person</mat-icon><span>Profile (future)</span></button>
+        <button mat-menu-item disabled><mat-icon>group</mat-icon><span>Users & roles (future)</span></button>
+        <button mat-menu-item disabled><mat-icon>upload_file</mat-icon><span>Data import (future)</span></button>
+      </mat-menu>
+    </mat-toolbar>
+
+    @if (!noticeDismissed()) {
+      <div class="notice" role="note">
+        <mat-icon>info</mat-icon>
+        <span>{{ demo.notice }}</span>
+        <button mat-icon-button aria-label="Dismiss notice" (click)="noticeDismissed.set(true)">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    }
+
+    <main>
+      <router-outlet />
+    </main>
+
+    <footer class="app-footer">
+      {{ branding.productName }} · Prototype with mock data · Costs use illustrative prices (ETB)
+    </footer>
+  </mat-sidenav-content>
+</mat-sidenav-container>

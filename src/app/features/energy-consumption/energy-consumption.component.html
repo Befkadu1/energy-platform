@@ -1,0 +1,153 @@
+<div class="page">
+  <app-page-header
+    title="Energy consumption"
+    subtitle="Consumption by energy source in its physical unit, converted to final energy (kWh) with stated conversion factors. Costs use illustrative prices."
+  />
+
+  @if (kpi(); as k) {
+    <section class="grid grid-kpi">
+      <app-kpi-card label="Electricity" icon="bolt" accent="#257de0" [value]="k.electricity.value" [unit]="k.electricity.unit" [caption]="'Average ' + k.avgDaily.value + ' ' + k.avgDaily.unit + ' per day'" />
+      <app-kpi-card label="Coal – imported (kiln)" icon="local_fire_department" accent="#f47230" [value]="k.coalT" unit="t" [caption]="'≈ ' + k.coalEnergy + ' final energy'" />
+      <app-kpi-card label="Total final energy" icon="functions" accent="#4b5565" [value]="k.total.value" [unit]="k.total.unit" caption="Electricity + fuels, converted to kWh" />
+      <app-kpi-card label="Energy cost (illustrative)" icon="payments" accent="#6a4ce2" [value]="k.cost" [caption]="'≈ ETB ' + k.costPerT + ' per tonne cement'" />
+    </section>
+  }
+
+  <div class="section-row">
+    <h2 class="section-title">Energy source catalogue</h2>
+    <span class="muted">{{ meteredCount() }} of {{ catalogue().length }} sources metered at this site</span>
+  </div>
+  <section class="catalogue">
+    @for (c of catalogue(); track c.source.id) {
+      <article class="source" [class.inactive]="c.status !== 'metered'">
+        <header>
+          <span class="src-icon" [style.color]="c.status === 'metered' ? c.source.color : null">
+            <mat-icon>{{ c.source.icon }}</mat-icon>
+          </span>
+          <div class="src-name">
+            <strong>{{ c.source.name }}</strong>
+            <span>{{ c.source.category }} · unit {{ c.source.unit }}</span>
+          </div>
+        </header>
+        @if (c.status === 'metered') {
+          <app-status-chip tone="good" icon="sensors">Metered</app-status-chip>
+          <div class="src-figures">
+            <div>
+              <span class="lbl">Consumption</span>
+              <span class="val num">{{ fmt(c.consumption?.quantity ?? 0) }} {{ c.source.unit }}</span>
+            </div>
+            @if (c.source.unit !== 'kWh') {
+              <div>
+                <span class="lbl">Final energy</span>
+                <span class="val num">{{ fmtEnergy(c.consumption?.energyKwh ?? 0) }}</span>
+              </div>
+            }
+            <div>
+              <span class="lbl">Cost (illustrative)</span>
+              <span class="val num">{{ fmtCurrency(c.consumption?.cost ?? 0) }}</span>
+            </div>
+          </div>
+        } @else {
+          <app-status-chip tone="neutral" icon="sensors_off">Not metered at this site</app-status-chip>
+        }
+        <p class="src-note">
+          {{ c.note ?? 'No consumption data available for this source.' }}
+        </p>
+        <p class="src-conv" [matTooltip]="'Conversion factor used for final energy'">
+          <mat-icon>swap_horiz</mat-icon>{{ c.source.conversionNote }}
+        </p>
+      </article>
+    }
+  </section>
+
+  <section class="grid grid-2">
+    <app-chart-card title="Energy costs by source" subtitle="Illustrative cost per month (million ETB) · selected period shaded" badge="Illustrative prices" badgeTone="simulated" [badgeTooltip]="priceLabel">
+      <app-chart [options]="monthlyCostChart()" ariaLabel="Monthly energy cost by source" />
+    </app-chart-card>
+    <app-chart-card title="Monthly final energy by source" subtitle="MWh per month (fuels converted with the factors shown above)">
+      <app-chart [options]="monthlyEnergyChart()" ariaLabel="Monthly final energy by source" />
+    </app-chart-card>
+  </section>
+
+  <section class="grid grid-2">
+    @for (c of dailyCharts(); track c.id) {
+      <app-chart-card [title]="'Daily trend – ' + c.title" [subtitle]="c.unit + ' · physical unit of the source'">
+        <app-chart [options]="c.options" height="260px" [ariaLabel]="'Daily ' + c.title" />
+      </app-chart-card>
+    }
+  </section>
+
+  <section class="grid grid-2-1">
+    @if (comparisonChart(); as opt) {
+      <app-chart-card title="Energy source comparison" subtitle="Share of final energy vs share of illustrative cost (%)">
+        <app-chart [options]="opt" height="280px" ariaLabel="Energy share versus cost share by source" />
+      </app-chart-card>
+    }
+    <app-chart-card title="Illustrative energy prices" [subtitle]="'Assumptions used for every cost figure (' + currency + ')'">
+      <span card-actions class="illustrative-note"><mat-icon>info</mat-icon>Not actual purchase prices</span>
+      <ul class="prices">
+        @for (c of catalogue(); track c.source.id) {
+          <li [class.inactive]="c.status !== 'metered'">
+            <span>{{ c.source.name }}</span>
+            <span class="num">{{ currency }} {{ fmt(c.price.pricePerUnit, c.price.pricePerUnit < 10 ? 2 : 0) }} / {{ c.price.unit }}</span>
+          </li>
+        }
+      </ul>
+      <div class="per-mwh">
+        @for (p of costPerUnitEnergy(); track p.name) {
+          <span>{{ p.name }}: <b class="num">{{ currency }} {{ fmt(p.etbPerMwh, 0) }}</b> per MWh final energy</span>
+        }
+      </div>
+    </app-chart-card>
+  </section>
+
+  <app-chart-card title="Consumption history" subtitle="Selected period · sortable · costs illustrative">
+    <div card-actions class="table-actions">
+      <mat-button-toggle-group [value]="granularity()" (change)="setGranularity($event.value)" aria-label="Granularity" hideSingleSelectionIndicator>
+        <mat-button-toggle value="daily">Daily</mat-button-toggle>
+        <mat-button-toggle value="monthly">Monthly</mat-button-toggle>
+      </mat-button-toggle-group>
+      <button mat-stroked-button (click)="exportCsv()"><mat-icon>download</mat-icon>CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table mat-table class="data-table" [dataSource]="pageRows()" matSort [matSortActive]="sort().active" [matSortDirection]="sort().direction" (matSortChange)="onSort($event)">
+        <ng-container matColumnDef="key">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Period</th>
+          <td mat-cell *matCellDef="let r">{{ r.label }}</td>
+        </ng-container>
+        <ng-container matColumnDef="electricityKwh">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Electricity (kWh)</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.electricityKwh) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="coalT">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Coal (t)</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.coalT, 1) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="coalMwh">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Coal energy (MWh)</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.coalMwh) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="totalMwh">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Total energy (MWh)</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.totalMwh) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="cost">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Cost ({{ currency }})*</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.cost) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="outputT">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Cement (t)</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.outputT) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="intensity">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">kWh/t cement</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.intensity, 1) }}</td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+    </div>
+    <mat-paginator [length]="totalRows()" [pageIndex]="page().index" [pageSize]="page().size" [pageSizeOptions]="[10, 31, 100]" (page)="onPage($event)" aria-label="Select page" />
+    <p class="foot">* {{ priceLabel }}. Daily electricity is modelled from section outputs (see data notes).</p>
+  </app-chart-card>
+</div>

@@ -1,0 +1,191 @@
+<div class="page">
+  <app-page-header
+    title="Energy overview"
+    subtitle="Plant-wide energy consumption, cost and efficiency for the selected period. Electricity intensity is measured per tonne of cement produced."
+  />
+
+  @if (kpi(); as k) {
+    <section class="grid grid-kpi" aria-label="Key performance indicators">
+      <app-kpi-card
+        label="Electricity consumption"
+        icon="bolt"
+        accent="#257de0"
+        [value]="k.electricity.value"
+        [unit]="k.electricity.unit"
+        [delta]="k.electricityDelta"
+        [deltaLabel]="comparisonLabel()"
+        caption="All production sections"
+      />
+      <app-kpi-card
+        label="Total energy consumption"
+        icon="local_fire_department"
+        accent="#f47230"
+        [value]="k.total.value"
+        [unit]="k.total.unit"
+        [delta]="k.totalDelta"
+        [deltaLabel]="comparisonLabel()"
+        [caption]="'Final energy · ' + fmtPercent(k.thermalShare, 0) + ' thermal (coal)'"
+      />
+      <app-kpi-card
+        label="Energy cost (illustrative)"
+        icon="payments"
+        accent="#6a4ce2"
+        [value]="'ETB ' + k.cost"
+        [delta]="k.costDelta"
+        [deltaLabel]="comparisonLabel()"
+        caption="Assumed prices – not actual purchase prices"
+      />
+      <app-kpi-card
+        label="Cement production"
+        icon="factory"
+        accent="#00b894"
+        [value]="k.output"
+        unit="t"
+        [delta]="k.outputDelta"
+        [deltaLabel]="comparisonLabel()"
+        goodWhen="up"
+        caption="OPC + PPC, both cement mills"
+      />
+      <app-kpi-card
+        label="Electricity intensity"
+        icon="speed"
+        accent="#257de0"
+        [value]="k.intensity"
+        unit="kWh/t"
+        [delta]="k.intensityDelta"
+        [deltaLabel]="comparisonLabel()"
+        goodWhen="down"
+        [caption]="'Plant electricity per tonne cement · target ' + target()"
+      />
+      <app-kpi-card
+        label="Consumption against target"
+        icon="flag"
+        accent="#4b5565"
+        [value]="k.intensity"
+        unit="kWh/t"
+        [status]="k.status"
+        [statusLabel]="k.statusLabel"
+      >
+        <app-target-meter [actual]="k.intensityValue" [target]="target()" unit="kWh/t" />
+      </app-kpi-card>
+      @if (thermal(); as t) {
+        <app-kpi-card
+          [label]="t.label"
+          icon="mode_heat"
+          accent="#f47230"
+          [value]="t.value"
+          [unit]="t.unit"
+          [status]="t.status"
+          [statusLabel]="t.statusLabel"
+          [caption]="t.caption"
+        />
+      }
+      <app-kpi-card
+        label="Savings potential vs target"
+        icon="savings"
+        accent="#008a17"
+        [value]="k.excess.value"
+        [unit]="k.excess.unit"
+        [caption]="
+          'Electricity above target in period ≈ ' +
+          fmtCurrency(k.excessCost) +
+          ' · ' +
+          fmtCurrency(openSavings().cost) +
+          '/yr identified in open audit actions'
+        "
+      />
+    </section>
+  }
+
+  <section class="grid grid-2">
+    <app-chart-card
+      title="Daily electricity consumption"
+      subtitle="MWh per day"
+      badge="Modelled from section kWh/t"
+      badgeTooltip="Daily electricity is modelled from production outputs using section kWh/t from the plant's daily report"
+      [footnote]="windowNote()"
+    >
+      <app-chart [options]="dailyChart()" ariaLabel="Daily electricity consumption" />
+    </app-chart-card>
+
+    <app-chart-card title="Monthly electricity consumption" subtitle="MWh per month · full data period, selected period shaded">
+      @if (monthlyChart(); as opt) {
+        <app-chart [options]="opt" ariaLabel="Monthly electricity consumption" />
+      }
+    </app-chart-card>
+  </section>
+
+  <section class="grid grid-2-1">
+    <app-chart-card
+      title="Energy consumption trend"
+      subtitle="Final energy per day by energy source (MWh) – stacked"
+      [footnote]="windowNote()"
+    >
+      <app-chart [options]="trendChart()" ariaLabel="Energy consumption trend by source" />
+    </app-chart-card>
+
+    <app-chart-card title="Energy source breakdown" subtitle="Share of final energy and of illustrative cost">
+      <div class="breakdown">
+        <div>
+          <div class="sub-head">Final energy</div>
+          <app-segmented-bar [segments]="sourceSegments().energy" />
+        </div>
+        <div>
+          <div class="sub-head">Energy cost</div>
+          <app-segmented-bar [segments]="sourceSegments().cost" />
+        </div>
+        <span class="illustrative-note"><mat-icon>info</mat-icon>{{ priceLabel }}</span>
+      </div>
+    </app-chart-card>
+  </section>
+
+  <section class="grid grid-2">
+    <app-chart-card
+      title="Energy consumption vs production"
+      subtitle="Each dot is one day: cement output (t) against plant electricity (kWh)"
+      footnote="Dots above the dashed line used more electricity per tonne than the target. Days without cement output are excluded."
+    >
+      <app-chart [options]="scatter()" height="320px" ariaLabel="Electricity versus cement production by day" />
+    </app-chart-card>
+
+    @if (intensity(); as i) {
+      <app-chart-card
+        title="Energy intensity trend"
+        [subtitle]="'Electricity per tonne cement (kWh/t) · ' + i.basis"
+        footnote="Rolling or weekly ratios smooth out days when kilns or mills stop."
+      >
+        <app-chart [options]="i.options" height="320px" ariaLabel="Electricity intensity trend" />
+      </app-chart-card>
+    }
+  </section>
+
+  <section class="grid grid-2">
+    <app-chart-card title="Electricity by process" subtitle="Share of plant electricity in the selected period">
+      <a card-actions mat-button routerLink="/processes">Process monitoring <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
+      @if (processChart(); as opt) {
+        <app-chart [options]="opt" height="260px" ariaLabel="Electricity share by process" />
+      }
+    </app-chart-card>
+
+    <app-chart-card
+      title="Top open savings opportunities"
+      [subtitle]="openSavings().count + ' open audit actions · ' + fmtEnergy(openSavings().electricityKwh) + '/yr electricity'"
+    >
+      <a card-actions mat-button routerLink="/audits">Energy audits <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
+      <ul class="opps">
+        @for (r of openSavings().top; track r.id) {
+          <li>
+            <div class="opp-main">
+              <span class="opp-title">{{ r.title }}</span>
+              <span class="opp-meta">{{ processName(r.processId) }} · {{ r.category }}</span>
+            </div>
+            <div class="opp-val">
+              <span class="num">{{ fmtCurrency(r.costSavings) }}/yr</span>
+              <app-status-chip [tone]="r.status === 'In Progress' ? 'info' : 'neutral'">{{ r.status }}</app-status-chip>
+            </div>
+          </li>
+        }
+      </ul>
+    </app-chart-card>
+  </section>
+</div>

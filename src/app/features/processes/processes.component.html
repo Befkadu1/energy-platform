@@ -1,0 +1,112 @@
+<div class="page">
+  <app-page-header
+    title="Process monitoring"
+    [subtitle]="
+      'Electricity use of each ' +
+      (profile()?.name ?? '').toLowerCase() +
+      ' process. Processes, outputs and benchmarks come from the industry profile, so other industries can be configured without changing this page.'
+    "
+  />
+
+  <section class="cards" role="listbox" aria-label="Processes">
+    @for (c of cards(); track c.def.id) {
+      <button
+        type="button"
+        class="pcard"
+        role="option"
+        [class.selected]="selected()?.def?.id === c.def.id"
+        [attr.aria-selected]="selected()?.def?.id === c.def.id"
+        (click)="select(c.def.id)"
+      >
+        <div class="pc-head">
+          <span class="pc-icon" [style.color]="c.def.color" [style.background]="c.def.color + '1a'">
+            <mat-icon>{{ c.def.icon }}</mat-icon>
+          </span>
+          <div class="pc-title">
+            <strong>{{ c.def.name }}</strong>
+            <span>{{ c.def.outputName }}</span>
+          </div>
+          <span class="pc-share num" matTooltip="Share of plant electricity">{{ fmtPct(c.perf?.share ?? 0) }}</span>
+        </div>
+        <div class="pc-value num">{{ fmtEnergy(c.perf?.electricityKwh ?? 0) }}</div>
+        <div class="pc-spark">
+          <app-chart [options]="c.spark" height="44px" [ariaLabel]="c.def.name + ' daily electricity trend'" />
+        </div>
+        <dl class="pc-stats">
+          <div>
+            <dt>Output</dt>
+            <dd class="num">{{ fmt(c.perf?.output ?? 0) }} {{ c.def.outputUnit }}</dd>
+          </div>
+          <div>
+            <dt>kWh/{{ c.def.outputUnit }}</dt>
+            <dd class="num">{{ c.def.intensityMeaningful ? fmt(c.perf?.intensity ?? null, 1) : 'n/a' }}</dd>
+          </div>
+          <div>
+            <dt>Utilisation</dt>
+            <dd class="num">{{ fmtPct(c.perf?.utilisation ?? 0, 0) }}</dd>
+          </div>
+        </dl>
+        <app-status-chip [tone]="c.benchmarkTone">{{ c.benchmarkLabel }}</app-status-chip>
+      </button>
+    }
+  </section>
+
+  @if (selected(); as sel) {
+    @if (detail(); as d) {
+      <section class="detail">
+        <div class="detail-head">
+          <span class="pc-icon lg" [style.color]="sel.def.color" [style.background]="sel.def.color + '1a'">
+            <mat-icon>{{ sel.def.icon }}</mat-icon>
+          </span>
+          <div>
+            <h2>{{ sel.def.name }}</h2>
+            <p class="muted">{{ sel.def.description }}</p>
+          </div>
+          <div class="detail-facts">
+            <span>Indicative benchmark <b class="num">{{ sel.def.benchmark?.[0] }}–{{ sel.def.benchmark?.[1] }}</b> kWh/{{ sel.def.outputUnit }}</span>
+            @if (sel.def.units?.length) {
+              <span>Units: {{ sel.def.units!.length }}</span>
+            }
+          </div>
+        </div>
+        <div class="grid grid-3">
+          <app-chart-card title="Electricity" subtitle="MWh per day">
+            <app-chart [options]="d.kwhChart" height="230px" [ariaLabel]="sel.def.name + ' daily electricity'" />
+          </app-chart-card>
+          <app-chart-card [title]="sel.def.outputName" [subtitle]="sel.def.outputUnit + ' per day'">
+            <app-chart [options]="d.outputChart" height="230px" [ariaLabel]="sel.def.name + ' daily output'" />
+          </app-chart-card>
+          <app-chart-card title="Specific electricity" [subtitle]="'kWh/' + sel.def.outputUnit + ' · ' + d.basis">
+            <app-chart [options]="d.intensityChart" height="230px" [ariaLabel]="sel.def.name + ' specific electricity'" />
+          </app-chart-card>
+        </div>
+      </section>
+    }
+  }
+
+  <section class="grid grid-2">
+    <app-chart-card title="Share of total electricity" subtitle="Selected period">
+      <app-chart [options]="shareChart()" height="280px" ariaLabel="Share of electricity by process" />
+    </app-chart-card>
+    <app-chart-card
+      title="Specific electricity vs benchmark"
+      subtitle="Index: 100 = upper end of the indicative benchmark for each process"
+      footnote="Benchmarks are indicative industry ranges for discussion, not plant-specific targets. Values above 100 point to potential savings."
+    >
+      <app-chart [options]="benchmarkChart()" height="280px" ariaLabel="Specific electricity indexed to benchmark" />
+    </app-chart-card>
+  </section>
+
+  <section class="grid grid-2">
+    @if (trendChart(); as opt) {
+      <app-chart-card title="Consumption trends by process" subtitle="MWh per day">
+        <app-chart [options]="opt" height="320px" ariaLabel="Daily electricity by process" />
+      </app-chart-card>
+    }
+    @if (monthlyChart(); as opt) {
+      <app-chart-card title="Monthly electricity by process" subtitle="MWh per month · stacked · selected period shaded">
+        <app-chart [options]="opt" height="320px" ariaLabel="Monthly electricity by process" />
+      </app-chart-card>
+    }
+  </section>
+</div>

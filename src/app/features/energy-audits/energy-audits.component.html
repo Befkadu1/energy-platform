@@ -1,0 +1,190 @@
+<div class="page">
+  <app-page-header
+    title="Energy audits"
+    subtitle="Audit programme, findings and recommended improvement actions. Savings are annual estimates against the FY 2017/18 demonstration baseline."
+    [showPeriod]="false"
+  >
+    <span class="illustrative-note"><mat-icon>info</mat-icon>Sample audit records · {{ priceLabel }}</span>
+  </app-page-header>
+
+  @if (kpi(); as k) {
+    <section class="grid grid-kpi">
+      <app-kpi-card label="Audits" icon="fact_check" accent="#4b5565" [value]="fmt(k.auditCount)" [caption]="k.auditsText" />
+      <app-kpi-card label="Identified electricity savings" icon="bolt" accent="#257de0" [value]="k.elec" unit="/yr" [caption]="k.elecShare + ' of annual electricity · plus ' + k.generation + '/yr waste-heat generation potential'" />
+      <app-kpi-card label="Identified thermal savings" icon="local_fire_department" accent="#f47230" [value]="k.coal" unit="t coal/yr" [caption]="k.thermal + '/yr · ' + k.thermalShare + ' of kiln fuel energy'" />
+      <app-kpi-card label="Estimated cost savings" icon="savings" accent="#008a17" [value]="k.cost" unit="/yr" [caption]="k.count + ' recommendations · illustrative prices'" />
+      <app-kpi-card label="Savings from completed actions" icon="task_alt" accent="#008a17" [value]="k.implemented" unit="/yr" [caption]="k.implementedCount + ' actions completed'" />
+      <app-kpi-card label="Simple payback (quick wins)" icon="hourglass_bottom" accent="#6a4ce2" [value]="k.payback" unit="years" caption="Excludes strategic projects > ETB 100M" />
+    </section>
+  }
+
+  <h2 class="section-title">Audit overview</h2>
+  <section class="audit-layout">
+    <div class="audit-list" role="listbox" aria-label="Audits">
+      @for (a of audits() ?? []; track a.id) {
+        <button
+          type="button"
+          role="option"
+          class="audit"
+          [class.selected]="selectedAudit()?.id === a.id"
+          [attr.aria-selected]="selectedAudit()?.id === a.id"
+          (click)="selectedAuditId.set(a.id)"
+        >
+          <div class="audit-top">
+            <span class="audit-id">{{ a.id }}</span>
+            <app-status-chip [tone]="auditTone(a.status)" [icon]="auditIcon(a.status)">{{ a.status }}</app-status-chip>
+          </div>
+          <strong>{{ a.title }}</strong>
+          <span class="muted small">{{ a.type }} · {{ fmtDay(a.startDate) }} – {{ fmtDay(a.endDate) }}</span>
+          <div class="audit-meta">
+            <span><mat-icon>search</mat-icon>{{ a.findings.length }} findings</span>
+            <span><mat-icon>lightbulb</mat-icon>{{ a.recommendationIds.length }} actions</span>
+            @if (auditSavings(a) > 0) {
+              <span class="num"><mat-icon>savings</mat-icon>{{ fmtCurrency(auditSavings(a)) }}/yr</span>
+            }
+          </div>
+        </button>
+      }
+    </div>
+
+    @if (selectedAudit(); as a) {
+      <article class="audit-detail">
+        <header>
+          <div>
+            <span class="audit-id">{{ a.id }} · {{ a.type }}</span>
+            <h3>{{ a.title }}</h3>
+            <p class="muted">{{ a.summary }}</p>
+          </div>
+          <app-status-chip [tone]="auditTone(a.status)" [icon]="auditIcon(a.status)">{{ a.status }}</app-status-chip>
+        </header>
+        <dl class="facts">
+          <div><dt>Auditor</dt><dd>{{ a.auditor }}</dd></div>
+          <div><dt>Lead</dt><dd>{{ a.leadAuditor }}</dd></div>
+          <div><dt>Period</dt><dd>{{ fmtDay(a.startDate) }} – {{ fmtDay(a.endDate) }}</dd></div>
+          <div><dt>Scope</dt><dd>{{ scopeText(a) }}</dd></div>
+        </dl>
+
+        <h4>Findings</h4>
+        @if (a.findings.length) {
+          <ul class="findings">
+            @for (f of a.findings; track f.id) {
+              <li>
+                <app-status-chip [tone]="severityTone(f.severity)">{{ f.severity }}</app-status-chip>
+                <div>
+                  <strong>{{ f.title }}</strong>
+                  <p>{{ f.observation }}</p>
+                  <span class="evidence"><mat-icon>analytics</mat-icon>{{ f.evidence }} · {{ processName(f.processId) }}</span>
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">No findings recorded yet – audit {{ a.status === 'Planned' ? 'not started' : 'in progress' }}.</p>
+        }
+
+        @if (auditRecs(a).length) {
+          <h4>Recommendations from this audit</h4>
+          <ul class="recs">
+            @for (r of auditRecs(a); track r.id) {
+              <li>
+                <span>{{ r.title }}</span>
+                <span class="num">{{ fmtCurrency(r.costSavings) }}/yr</span>
+                <app-status-chip [tone]="actionTone(r.status)" [icon]="actionIcon(r.status)">{{ r.status }}</app-status-chip>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+    }
+  </section>
+
+  <section class="grid grid-2">
+    <app-chart-card title="Estimated savings by process" subtitle="Illustrative cost savings per year (ETB)">
+      <app-chart [options]="savingsByProcess()" height="260px" ariaLabel="Estimated savings by process" />
+    </app-chart-card>
+    <app-chart-card title="Implementation status" subtitle="Annual cost savings by action status">
+      <app-segmented-bar [segments]="statusSegments()" />
+      <p class="muted small note">
+        Status changes made in the table below are kept for this session only (prototype – no database).
+      </p>
+    </app-chart-card>
+  </section>
+
+  <app-chart-card title="Energy efficiency recommendations" subtitle="Recommended improvement actions with estimated annual savings">
+    <div card-actions class="filters">
+      <mat-button-toggle-group [value]="statusFilter()" (change)="statusFilter.set($event.value)" hideSingleSelectionIndicator aria-label="Filter by status">
+        @for (s of ['All', 'Pending', 'In Progress', 'Completed']; track s) {
+          <mat-button-toggle [value]="s">{{ s }} ({{ statusCount($any(s)) }})</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="process-filter">
+        <mat-select [value]="processFilter()" (selectionChange)="processFilter.set($event.value)" aria-label="Filter by process">
+          <mat-option value="all">All processes</mat-option>
+          @for (p of processOptions(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <div class="table-wrap">
+      <table mat-table class="data-table recs-table" [dataSource]="filtered()">
+        <ng-container matColumnDef="title">
+          <th mat-header-cell *matHeaderCellDef>Action</th>
+          <td mat-cell *matCellDef="let r" class="title-cell">
+            <strong>{{ r.title }}</strong>
+            <span class="muted small">{{ r.id }} · {{ r.category }} · {{ r.owner }} · due {{ fmtDay(r.dueDate) }}</span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="process">
+          <th mat-header-cell *matHeaderCellDef>Process</th>
+          <td mat-cell *matCellDef="let r">{{ processName(r.processId) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="electricity">
+          <th mat-header-cell *matHeaderCellDef class="right">Electricity /yr</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ r.electricitySavingsKwh ? fmtEnergy(r.electricitySavingsKwh) : '–' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="thermal">
+          <th mat-header-cell *matHeaderCellDef class="right">Coal /yr</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ r.fuelSavings ? fmt(r.fuelSavings.quantity) + ' t' : '–' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="cost">
+          <th mat-header-cell *matHeaderCellDef class="right">Cost savings /yr*</th>
+          <td mat-cell *matCellDef="let r" class="right num strong">{{ fmtCurrency(r.costSavings) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="investment">
+          <th mat-header-cell *matHeaderCellDef class="right">Investment*</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ fmtCurrency(r.investment) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="payback">
+          <th mat-header-cell *matHeaderCellDef class="right">Payback</th>
+          <td mat-cell *matCellDef="let r" class="right num">{{ payback(r) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="priority">
+          <th mat-header-cell *matHeaderCellDef>Priority</th>
+          <td mat-cell *matCellDef="let r"><app-status-chip [tone]="severityTone(r.priority)">{{ r.priority }}</app-status-chip></td>
+        </ng-container>
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let r">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status-select">
+              <mat-select [value]="r.status" (selectionChange)="setStatus(r, $event.value)" [attr.aria-label]="'Status of ' + r.title">
+                <mat-select-trigger>
+                  <app-status-chip [tone]="actionTone(r.status)" [icon]="actionIcon(r.status)">{{ r.status }}</app-status-chip>
+                </mat-select-trigger>
+                @for (s of actionStatuses; track s) {
+                  <mat-option [value]="s">{{ s }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+    </div>
+    <p class="muted small note">
+      * {{ priceLabel }}. Investment figures are indicative estimates for discussion. Savings are not additive where measures
+      affect the same equipment.
+    </p>
+  </app-chart-card>
+</div>

@@ -1,0 +1,251 @@
+@use '@angular/material' as mat;
+
+// ---------------------------------------------------------------------------
+// Material 3 theme (light). Brand tokens below layer on top of the M3 system
+// tokens so components and custom SCSS share one palette.
+// ---------------------------------------------------------------------------
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$cyan-palette,
+        theme-type: light,
+      ),
+      typography: (
+        plain-family: 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+        brand-family: 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+      ),
+      density: -1,
+    )
+  );
+
+  // Brand / layout tokens
+  --app-bg: #f3f5f9;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f8fafc;
+  --app-border: #e3e8ef;
+  --app-border-strong: #cfd7e3;
+  --app-text-1: #121826;
+  --app-text-2: #5a6577;
+  --app-text-3: #8a94a6;
+  --app-accent: #1f6fe0;
+  --app-accent-soft: #e8f1fd;
+  --app-radius: 12px;
+  --app-radius-sm: 8px;
+  --app-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --app-gap: 16px;
+
+  // Sidebar (dark industrial navy)
+  --app-sidebar-bg: #0f1b2d;
+  --app-sidebar-bg-hover: #182941;
+  --app-sidebar-text: #b9c5d6;
+  --app-sidebar-text-active: #ffffff;
+  --app-sidebar-accent: #3b9bff;
+
+  // Status (reserved – always paired with icon + label)
+  --status-good: #0aac23;
+  --status-good-text: #006c10;
+  --status-good-bg: #e7f7ea;
+  --status-warning: #fbb315;
+  --status-warning-text: #8a5a00;
+  --status-warning-bg: #fff6e0;
+  --status-critical: #dc3c3d;
+  --status-critical-text: #b42324;
+  --status-critical-bg: #fdecec;
+  --status-neutral-text: #4b5565;
+  --status-neutral-bg: #eef1f5;
+  --status-info-text: #1757ac;
+  --status-info-bg: #e8f1fd;
+
+  @include mat.sidenav-overrides(
+    (
+      container-shape: 0,
+      content-background-color: var(--app-bg),
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-color: var(--app-surface),
+      outlined-outline-color: var(--app-border),
+      outlined-container-shape: var(--app-radius),
+    )
+  );
+  @include mat.table-overrides(
+    (
+      background-color: transparent,
+      header-headline-color: var(--app-text-2),
+      header-headline-size: 12px,
+      header-headline-weight: 600,
+      row-item-label-text-size: 13px,
+      row-item-outline-color: var(--app-border),
+    )
+  );
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--app-surface),
+      container-text-color: var(--app-text-1),
+      standard-height: 64px,
+      mobile-height: 56px,
+    )
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--app-text-1);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'tnum' 1, 'cv05' 1;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--app-accent);
+}
+
+.mat-icon,
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+// ---------------------------------------------------------------------------
+// Utility classes shared by feature pages
+// ---------------------------------------------------------------------------
+.page {
+  padding: 24px;
+  max-width: 1600px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  @media (max-width: 600px) {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+.grid {
+  display: grid;
+  gap: var(--app-gap);
+}
+
+.grid-kpi {
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  @media (max-width: 1300px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 800px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.grid-2-1 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--app-text-2);
+  margin: 4px 0 -4px;
+}
+
+.muted {
+  color: var(--app-text-2);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table.data-table {
+  width: 100%;
+  min-width: 640px;
+
+  th.mat-mdc-header-cell,
+  td.mat-mdc-cell {
+    white-space: nowrap;
+    padding: 0 12px;
+  }
+
+  .right {
+    text-align: right;
+  }
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+
+.illustrative-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--status-warning-text);
+  background: var(--status-warning-bg);
+  border-radius: 999px;
+  padding: 3px 10px;
+  .mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+// Overlay menus (rendered outside component hosts)
+.menu-heading {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--app-text-3);
+  padding: 10px 16px 6px;
+}
