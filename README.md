@@ -83,6 +83,18 @@ the future API and swap the providers in `services/providers.ts`. Every query al
 `companyId` + `facilityId` + date range (`PlantQuery`), matching a multi-tenant backend design.
 Authentication, roles and tenant isolation are **not** implemented in this prototype.
 
+## Target architecture
+
+The production platform is designed to be **industry-agnostic**. Cement is only the first demonstration industry, and textile is the second.
+See [`docs/architecture/`](docs/architecture/):
+
+* [Architecture overview](docs/architecture/architecture-overview.md): decisions, layers, modules, gap analysis
+* [Domain model](docs/architecture/domain-model.md): templates vs tenant resources, measurements, KPI definitions
+* [Access control](docs/architecture/access-control.md): the three MVP roles, the access-control matrix, backend enforcement and TV device pairing
+* [Database design](docs/architecture/database-design.md): PostgreSQL schema, multi-tenancy and RLS, the TimescaleDB decision
+* [Implementation roadmap](docs/architecture/implementation-roadmap.md): staged plan, starting with Nx and a generic frontend
+* [ADR-0001: no message broker in the MVP](docs/architecture/decisions/ADR-0001-mvp-background-processing.md): synchronous processing, block diagrams, triggers for BullMQ/Redis, MQTT and RabbitMQ
+
 ## Deploy to GitHub Pages
 
 1. Push this repository to GitHub (e.g. `energy-platform`).
