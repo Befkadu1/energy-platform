@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Proposed |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-17 |
 | **Related** | [Architecture overview](architecture-overview.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) |
 
 This document defines the business entities of the platform, how they relate, and the rules that keep the model **industry-agnostic**. Cement and textile appear only as *examples of configuration*.
@@ -12,9 +12,9 @@ This document defines the business entities of the platform, how they relate, an
 
 | Term | Meaning | Example (cement) | Example (textile) |
 |---|---|---|---|
-| **Tenant** | An independent customer organisation. The unit of data isolation. | NCSC | A spinning and weaving company |
-| **Company** | A legal or business organisation belonging to a tenant. A tenant may own several companies. | NCSC | XYZ Textiles Ltd |
-| **Facility** | A physical or operational location of a company, with a `facility_type` (FACTORY, SERVICE_CENTRE, WAREHOUSE, OFFICE, OTHER). It has a time zone, a currency and optionally an industry template. Only FACTORY-type facilities are treated as factories. | NCSC Cement Plant (FACTORY) | Mill 1 (FACTORY) · Head office (OFFICE) |
+| **Tenant** | An independent customer organisation. The unit of data isolation. | Demo Cement Co. | A spinning and weaving company |
+| **Company** | A legal or business organisation belonging to a tenant. A tenant may own several companies. | Demo Cement Co. | Demo Textiles Ltd |
+| **Facility** | A physical or operational location of a company, with a `facility_type` (FACTORY, SERVICE_CENTRE, WAREHOUSE, OFFICE, OTHER). It has a time zone, a currency and optionally an industry template. Only FACTORY-type facilities are treated as factories. | Demo Cement Plant (FACTORY) | Mill 1 (FACTORY) · Head office (OFFICE) |
 | **Industry template** | A versioned, global description of how plants in one industry are typically structured | Cement | Textile |
 | **Process template** | A typical process step within an industry template | Kiln | Dyeing |
 | **Process** (instance) | A tenant's actual process area in a facility, usually created from a template and then customised | Kiln 1 | Dyeing House A |
@@ -117,7 +117,7 @@ flowchart LR
 | Entity | Key attributes | Notes |
 |---|---|---|
 | `Measurement` | tenant_id, measurement_point_id, ts, value, quality, source_type, import_batch_id, derived_from?, received_at | Time series. Process, equipment, facility and unit come from the point (see database design §5). |
-| `ImportBatch` | tenant_id, facility_id, source_type, file name / checksum, mapping template, status, row counts, error report, created_by | **Later, with file imports.** Every imported value traces back to a batch, and batches can be rolled back. MVP manual entries are traced by `created_by` and the activity log. |
+| `ImportBatch` | tenant_id, facility_id, source_type, file name, format, checksum, mapping template, status, row counts, error report, created_by | **MVP (`.xlsx` and `.csv`, AD-16).** Every imported value traces back to its batch. A committed batch cannot be rolled back by users (D-07); corrections use the normal correction path. MVP manual entries are traced by `created_by` and the activity log. |
 | `CarrierProperty` | tenant_id, facility_id?, energy_carrier_id, property (`ncv`, `price`, `emission_factor`), value, unit, valid_from/to, is_illustrative | Coal 6,000 kcal/kg; electricity 2.0 ETB/kWh *(illustrative)* |
 | `ProductionPlan` | tenant_id, facility_id, process_id?, product_id?, period, planned quantity, unit | Used for "vs plan" indicators |
 | `KpiAssignment` | tenant_id, kpi_definition_id, scope (facility / process / equipment id), target, target_valid_from/to, benchmark range, show_on_tv | Which KPIs a facility uses, and their targets |
@@ -276,10 +276,10 @@ Textile, steel and food plants generate **internal utilities**. A gas boiler pro
 | `source_type` | Meaning |
 |---|---|
 | `meter` | Read from a device or gateway (Stage 6) |
-| `import` | From an uploaded Excel/CSV file |
+| `import` | From an uploaded `.xlsx` or `.csv` file (MVP). |
 | `manual` | Entered in a form |
 | `calculated` | Derived by the platform (cumulative → interval, allocations) |
-| `estimated` | Gap-filled or modelled (e.g. electricity modelled from process output, as in the NCSC demo) |
+| `estimated` | Gap-filled or modelled (e.g. electricity modelled from process output, as in the demonstration data) |
 | `simulated` | Synthetic data for demonstrations (e.g. hourly shape from daily totals). Always labelled in the UI. |
 
 `quality`: `good`, `suspect` (failed validation, kept), `missing` (explicit gap), `replaced` (superseded by a corrected value).
@@ -298,6 +298,8 @@ The formula is a small, whitelisted JSON expression tree. It is never evaluated 
 - `sum`, `difference`, `constant` and `convert` (unit) for composite KPIs
 
 Scope resolution: `self` (the assignment's process or equipment), `self_and_descendants`, or `facility`. Units are computed from the operands and checked against the definition's declared unit at save time.
+
+**Validation limits (MVP).** On save, a formula must have depth at most 6 and at most 50 nodes, no cycles and no KPI-on-KPI references, and it references measurements and metrics only. The full rules are in the [architecture overview §6.2](architecture-overview.md).
 
 ### 6.2 Examples
 
@@ -378,7 +380,7 @@ Generic KPIs (`sec_electricity_per_product`, `energy_cost_per_unit`, `process_en
 
 Benchmark figures are indicative ranges for context only. They must be reviewed by domain experts before use with customers.
 
-### 7.1 Cement (from the NCSC prototype)
+### 7.1 Cement (from the demonstration prototype)
 
 | Process template | Typical output metric | Unit | Typical equipment categories | Typical KPIs |
 |---|---|---|---|---|
@@ -413,7 +415,7 @@ Events are published through the `DomainEventPublisher` port. In the MVP, handle
 | `FacilityCreated` | organization | processes (offer template instantiation) |
 | `ProcessCreated` / `ProcessArchived` | processes | analytics (KPI assignments), UI caches |
 | `MeasurementPointChanged` | equipment | energy (re-derivation if the multiplier changed) |
-| `MeasurementRecorded` / `MeasurementsCorrected` | energy | analytics (invalidate cached figures for affected periods). Later, with imports: `ImportBatchCompleted` → recompute affected KPI periods via `TaskDispatcher`. |
+| `MeasurementRecorded` / `MeasurementsCorrected` | energy | analytics (invalidate cached figures for affected periods). File imports (MVP) raise `ImportBatchCommitted` after their transaction commits, and an in-process handler recomputes affected KPI periods. |
 | `KpiValuesRecalculated` | analytics | reporting, alerting (later) |
 | `RecommendationStatusChanged` | auditing | analytics (savings tracking) |
 

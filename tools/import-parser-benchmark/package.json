@@ -1,0 +1,18 @@
+{
+  "name": "import-parser-benchmark",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Measures the candidate .xlsx and .csv parsers for the MVP import (ADR-0007, M7-02). Uses fictional data only.",
+  "type": "module",
+  "scripts": {
+    "generate": "node generate-fixtures.mjs fixtures",
+    "benchmark": "node run-benchmark.mjs fixtures results"
+  },
+  "dependencies": {
+    "csv-parse": "7.0.3",
+    "exceljs": "4.4.0",
+    "papaparse": "5.7.2",
+    "read-excel-file": "9.3.29",
+    "xlsx": "0.18.5"
+  }
+}

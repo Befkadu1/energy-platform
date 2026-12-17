@@ -3,9 +3,9 @@
 A frontend-only demonstration of an industrial energy management and energy auditing SaaS platform, built for
 customer conversations with manufacturing companies. The first demonstration industry is **cement manufacturing**.
 
-> **Demonstration data.** All figures are mock data modelled on a historical NCSC daily production report
-> (fiscal year Jul 2017 – Jun 2018). The application is **not** connected to any factory. Energy costs use
-> **illustrative prices in ETB – not actual purchase prices**.
+> **Demonstration data.** All figures are **fictional**, generated for a hypothetical cement plant
+> (fiscal year Jul 2017 – Jun 2018). They are not measured data, and the application is **not** connected to any
+> factory. Energy costs use **illustrative prices in ETB – not actual purchase prices**.
 
 ## Features
 
@@ -43,13 +43,14 @@ src/app/
   config/            demo period, branding, currency, energy-source catalogue, illustrative prices,
                      chart palette, industry profiles (cement.profile.ts)
   models/            tenant, industry profile, energy, plant, audit types
-  mock-data/         dataset extracted from the workbook + electricity model + tenants + audits
+  mock-data/         fictional demonstration dataset (generated) + electricity model + tenants + audits
   services/          abstract services (EnergyService, ProductionService, ProcessService, AuditService,
                      TenantService) with Mock* implementations – see providers.ts
   core/              layout shell, navigation, tenant/facility context, reporting-period filter
   shared/            KPI card, chart card, status chip, target meter, segmented bar, chart builders, utils
   features/          dashboard, energy-consumption, production, processes, energy-audits, factory-display
-tools/extract_dpr.py one-off script that converted the workbook's "Daily" sheet into mock-data
+tools/generate_demo_data.py  generates the fictional demonstration dataset (standard library only, fixed seed):
+                             python3 -I tools/generate_demo_data.py > src/app/mock-data/demo-plant-daily.data.ts
 ```
 
 ### Things you are likely to change

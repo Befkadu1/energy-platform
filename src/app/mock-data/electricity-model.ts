@@ -1,21 +1,11 @@
 /**
- * Electricity model for the NCSC demonstration.
+ * Electricity model for the fictional demonstration plant.
  *
- * The daily sheet of the source workbook contains production and running
- * hours but almost no daily kWh. Section kWh is available in the daily report
- * of 19 Jul 2017 (month-to-date). Specific consumption (kWh per tonne of each
- * section's own output) from that report is applied to the daily outputs,
- * with standby load during idle hours and small deterministic variation.
- *
- *   Section            MTD kWh     MTD output          kWh/t
- *   LS crusher          85,889     85,490 t crushed     1.00
- *   Additive crusher    86,768      9,255 t crushed     9.38
- *   Raw mill         1,751,764     85,868 t raw meal   20.40
- *   Coal mill          406,654      6,911 t coal       58.84
- *   Kiln             1,798,488     54,842 t clinker    32.79
- *   Cement mill 1      969,175     22,961 t cement     42.21
- *   Cement mill 2    1,131,939     23,710 t cement     47.74
- *   Packing             74,223     46,370 t packed      1.60
+ * The specific consumption values (kWh per tonne of each section's output) are
+ * ILLUSTRATIVE parameters chosen to be typical of a dry-process cement plant.
+ * They are not measured values from any plant. The daily electricity is
+ * derived from the generated outputs and running hours, with a standby load
+ * during idle hours and small deterministic variation.
  */
 export interface ElectricityUnitModel {
   processId: string;
@@ -30,17 +20,17 @@ export interface ElectricityUnitModel {
   continuous: boolean;
 }
 
-export const ELECTRICITY_MODEL_SOURCE = 'NCSC daily production report, 19 Jul 2017 (section kWh, month to date)';
+export const ELECTRICITY_MODEL_SOURCE = 'Illustrative parameters for the fictional demonstration plant (not measured data)';
 
 export const ELECTRICITY_UNITS: ElectricityUnitModel[] = [
-  { processId: 'crushing', unitId: 'crusher-1', kwhPerTonne: 1.005, minRunningKw: 120, standbyKw: 15, continuous: false },
-  { processId: 'crushing', unitId: 'crusher-2', kwhPerTonne: 9.375, minRunningKw: 90, standbyKw: 10, continuous: false },
-  { processId: 'raw-mill', unitId: 'raw-mill', kwhPerTonne: 20.4, minRunningKw: 1100, standbyKw: 120, continuous: true },
-  { processId: 'coal-mill', unitId: 'coal-mill', kwhPerTonne: 58.84, minRunningKw: 300, standbyKw: 35, continuous: true },
-  { processId: 'kiln', unitId: 'kiln', kwhPerTonne: 32.79, minRunningKw: 1600, standbyKw: 260, continuous: true },
-  { processId: 'cement-mill', unitId: 'cm-1', kwhPerTonne: 42.21, minRunningKw: 900, standbyKw: 60, continuous: true },
-  { processId: 'cement-mill', unitId: 'cm-2', kwhPerTonne: 47.74, minRunningKw: 900, standbyKw: 60, continuous: true },
-  { processId: 'packing', unitId: 'packing', kwhPerTonne: 1.6, minRunningKw: 40, standbyKw: 15, continuous: false },
+  { processId: 'crushing', unitId: 'crusher-1', kwhPerTonne: 1.0, minRunningKw: 120, standbyKw: 15, continuous: false },
+  { processId: 'crushing', unitId: 'crusher-2', kwhPerTonne: 9.0, minRunningKw: 90, standbyKw: 10, continuous: false },
+  { processId: 'raw-mill', unitId: 'raw-mill', kwhPerTonne: 19.5, minRunningKw: 1100, standbyKw: 120, continuous: true },
+  { processId: 'coal-mill', unitId: 'coal-mill', kwhPerTonne: 57.0, minRunningKw: 300, standbyKw: 35, continuous: true },
+  { processId: 'kiln', unitId: 'kiln', kwhPerTonne: 32.0, minRunningKw: 1600, standbyKw: 260, continuous: true },
+  { processId: 'cement-mill', unitId: 'cm-1', kwhPerTonne: 41.0, minRunningKw: 900, standbyKw: 60, continuous: true },
+  { processId: 'cement-mill', unitId: 'cm-2', kwhPerTonne: 45.5, minRunningKw: 900, standbyKw: 60, continuous: true },
+  { processId: 'packing', unitId: 'packing', kwhPerTonne: 1.5, minRunningKw: 40, standbyKw: 15, continuous: false },
 ];
 
 /** Deterministic daily electricity for one unit. */

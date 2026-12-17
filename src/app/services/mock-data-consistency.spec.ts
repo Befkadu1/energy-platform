@@ -6,7 +6,7 @@ import { ProcessService } from './process.service';
 import { ProductionService } from './production.service';
 import { provideMockDataServices } from './providers';
 
-const query = { companyId: 'ncsc', facilityId: 'ncsc-plant', range: DEMO_CONFIG.dataCoverage };
+const query = { companyId: 'demo-cement', facilityId: 'demo-cement-plant', range: DEMO_CONFIG.dataCoverage };
 
 describe('mock data consistency', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: provideMockDataServices() }));
@@ -33,7 +33,7 @@ describe('mock data consistency', () => {
 
   it('produces plausible plant-scale figures', async () => {
     const energy = await firstValueFrom(TestBed.inject(EnergyService).getSummary(query));
-    // ~1.08 Mt cement, ~120 GWh electricity, intensity 105–125 kWh/t.
+    // Plausible scale for a mid-size cement plant: about 1.1 Mt cement, 110–135 GWh electricity, 105–125 kWh/t.
     expect(energy.primaryOutputT).toBeGreaterThan(1_000_000);
     expect(energy.electricityKwh / 1e6).toBeGreaterThan(110);
     expect(energy.electricityKwh / 1e6).toBeLessThan(135);
@@ -44,7 +44,7 @@ describe('mock data consistency', () => {
   });
 
   it('reports only metered sources as consumption and flags the rest', async () => {
-    const sources = await firstValueFrom(TestBed.inject(EnergyService).getSources('ncsc-plant'));
+    const sources = await firstValueFrom(TestBed.inject(EnergyService).getSources('demo-cement-plant'));
     const metered = sources.filter((s) => s.status === 'metered').map((s) => s.source.id);
     expect(metered).toEqual(['electricity', 'coal-imported']);
     const energy = await firstValueFrom(TestBed.inject(EnergyService).getSummary(query));
@@ -53,7 +53,7 @@ describe('mock data consistency', () => {
 
   it('simulated hourly profile sums to the daily total', async () => {
     const service = TestBed.inject(EnergyService);
-    const profile = await firstValueFrom(service.getHourlyProfile('ncsc-plant', '2018-06-30'));
+    const profile = await firstValueFrom(service.getHourlyProfile('demo-cement-plant', '2018-06-30'));
     const day = await firstValueFrom(
       service.getSummary({ ...query, range: { start: '2018-06-30', end: '2018-06-30' } }),
     );

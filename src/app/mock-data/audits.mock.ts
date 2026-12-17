@@ -186,7 +186,7 @@ const SPECS: RecSpec[] = [
   },
 ];
 
-export function buildNcscAudits(facilityId: string, days: PlantDay[]): AuditDataset {
+export function buildDemoAudits(facilityId: string, days: PlantDay[]): AuditDataset {
   const processKwh = (id: string) => sumBy(days, (d) => d.processes[id]?.electricityKwh ?? 0);
   const plantKwh = sumBy(days, (d) => Object.values(d.processes).reduce((a, p) => a + p.electricityKwh, 0));
   const clinkerT = sumBy(days, (d) => d.intermediateOutputT);

@@ -1,18 +1,18 @@
 import { PlantDay, ProcessDay } from '../models/plant.model';
 import { noise } from '../shared/utils/random.utils';
-import { DPR_DAILY_ROWS, DPR_FIELDS, DprField } from './ncsc-dpr-2017-18.data';
+import { DEMO_DAILY_ROWS, DEMO_FIELDS, DemoField } from './demo-plant-daily.data';
 import { ELECTRICITY_UNITS, unitElectricityKwh } from './electricity-model';
 
-type DprRow = Record<DprField, number>;
+type DemoRow = Record<DemoField, number>;
 
-function toRow(values: readonly number[]): DprRow {
-  const row = {} as DprRow;
-  DPR_FIELDS.forEach((field, i) => (row[field] = values[i] ?? 0));
+function toRow(values: readonly number[]): DemoRow {
+  const row = {} as DemoRow;
+  DEMO_FIELDS.forEach((field, i) => (row[field] = values[i] ?? 0));
   return row;
 }
 
 /** Output and running hours (equipment average) per electricity unit. */
-function unitActivity(row: DprRow): Record<string, { output: number; runHours: number }> {
+function unitActivity(row: DemoRow): Record<string, { output: number; runHours: number }> {
   return {
     'crusher-1': { output: row.crusher1T, runHours: row.crusher1Rh },
     'crusher-2': { output: row.crusher2T, runHours: row.crusher2Rh },
@@ -21,13 +21,14 @@ function unitActivity(row: DprRow): Record<string, { output: number; runHours: n
     kiln: { output: row.clinkerT, runHours: row.kilnRh },
     'cm-1': { output: row.cm1OpcT + row.cm1PpcT, runHours: row.cm1Rh },
     'cm-2': { output: row.cm2OpcT + row.cm2PpcT, runHours: row.cm2Rh },
-    // Four packers – convert summed packer hours to an equipment average.
+    // Four packers: convert summed packer hours to an equipment average.
     packing: { output: row.packedT, runHours: row.packingRh / 4 },
   };
 }
 
-export function buildNcscPlantDays(): PlantDay[] {
-  return DPR_DAILY_ROWS.map(([date, ...values]) => {
+/** Builds the fictional demonstration plant's daily records (see tools/generate_demo_data.py). */
+export function buildDemoPlantDays(): PlantDay[] {
+  return DEMO_DAILY_ROWS.map(([date, ...values]) => {
     const row = toRow(values);
     const activity = unitActivity(row);
     const processes: Record<string, ProcessDay> = {};
