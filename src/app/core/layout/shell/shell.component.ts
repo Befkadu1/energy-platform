@@ -9,7 +9,7 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { filter, map } from 'rxjs';
-import { BRANDING, DEMO_CONFIG } from '../../../config/demo.config';
+import { activeDemo, demoPath } from '../../../demos/demo-context';
 import { DateFilterComponent } from '../../filters/date-filter/date-filter.component';
 import { NAV_SECTIONS } from '../../navigation/navigation.config';
 import { FacilitySelectorComponent } from '../facility-selector/facility-selector.component';
@@ -35,8 +35,9 @@ import { FacilitySelectorComponent } from '../facility-selector/facility-selecto
 })
 export class ShellComponent {
   private readonly router = inject(Router);
-  protected readonly branding = BRANDING;
-  protected readonly demo = DEMO_CONFIG;
+  /** The shell is recreated when the customer changes, so this is the current demo. */
+  protected readonly demo = activeDemo();
+  protected readonly demoPath = demoPath;
   protected readonly sections = NAV_SECTIONS;
 
   protected readonly isMobile = toSignal(
@@ -57,7 +58,7 @@ export class ShellComponent {
   );
   protected readonly currentItem = computed(() => {
     const url = this.url();
-    return this.sections.flatMap((s) => s.items).find((i) => url.startsWith(i.path));
+    return this.sections.flatMap((s) => s.items).find((i) => url.startsWith(demoPath(i.path)));
   });
 
   protected closeOnMobile(): void {
@@ -67,7 +68,7 @@ export class ShellComponent {
   }
 
   protected openTvDisplay(): void {
-    const url = this.router.serializeUrl(this.router.createUrlTree(['/tv']));
+    const url = this.router.serializeUrl(this.router.createUrlTree([demoPath('tv')]));
     // Hash routing: keep the base path and append the route fragment.
     window.open(`${location.pathname}#${url}`, '_blank', 'noopener');
   }

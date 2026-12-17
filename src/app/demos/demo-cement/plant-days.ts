@@ -1,6 +1,6 @@
-import { PlantDay, ProcessDay } from '../models/plant.model';
-import { noise } from '../shared/utils/random.utils';
-import { DEMO_DAILY_ROWS, DEMO_FIELDS, DemoField } from './demo-plant-daily.data';
+import { PlantDay, ProcessDay } from '../../models/plant.model';
+import { noise } from '../../shared/utils/random.utils';
+import { DEMO_DAILY_ROWS, DEMO_FIELDS, DemoField } from './daily.data';
 import { ELECTRICITY_UNITS, unitElectricityKwh } from './electricity-model';
 
 type DemoRow = Record<DemoField, number>;
@@ -27,7 +27,7 @@ function unitActivity(row: DemoRow): Record<string, { output: number; runHours: 
 }
 
 /** Builds the fictional demonstration plant's daily records (see tools/generate_demo_data.py). */
-export function buildDemoPlantDays(): PlantDay[] {
+export function buildCementPlantDays(): PlantDay[] {
   return DEMO_DAILY_ROWS.map(([date, ...values]) => {
     const row = toRow(values);
     const activity = unitActivity(row);

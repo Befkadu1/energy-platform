@@ -40,7 +40,7 @@ import { RangePreset } from '../date-presets';
 
     <mat-menu #menu="matMenu" xPosition="before" class="date-menu">
       <div class="menu-heading">Data available {{ coverageText }}</div>
-      @for (option of period.options; track option.id) {
+      @for (option of period.options(); track option.id) {
         @if (option.id !== 'custom') {
           <button mat-menu-item (click)="select(option.id)">
             <mat-icon>{{ period.preset() === option.id ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
@@ -127,8 +127,8 @@ import { RangePreset } from '../date-presets';
 export class DateFilterComponent {
   protected readonly period = inject(DateRangeService);
   protected readonly customOpen = signal(false);
-  protected readonly min = isoToLocalDate(this.period.coverage.start);
-  protected readonly max = isoToLocalDate(this.period.coverage.end);
+  protected readonly min = isoToLocalDate(this.period.coverage().start);
+  protected readonly max = isoToLocalDate(this.period.coverage().end);
   protected readonly coverageText = `${this.min.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })} – ${this.max.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`;
   protected customStart: Date | null = isoToLocalDate(this.period.range().start);
   protected customEnd: Date | null = isoToLocalDate(this.period.range().end);

@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { switchMap } from 'rxjs';
-import { industryProfile } from '../../config/industry-profiles';
+import { activeDemo, DemoContext } from '../../demos/demo-context';
 import { TenantService } from '../../services/tenant.service';
 
 /**
@@ -12,7 +12,12 @@ import { TenantService } from '../../services/tenant.service';
 export class TenantContextService {
   private readonly tenants = inject(TenantService);
 
-  readonly companies = toSignal(this.tenants.getCompanies(), { initialValue: [] });
+  private readonly demoSlug = inject(DemoContext).slug;
+  /** Re-queried when the customer changes, so the selection follows the active demo. */
+  readonly companies = toSignal(
+    toObservable(this.demoSlug).pipe(switchMap(() => this.tenants.getCompanies())),
+    { initialValue: [] },
+  );
   private readonly selectedCompanyId = signal<string | null>(null);
   readonly companyId = computed(() => this.selectedCompanyId() ?? this.companies()[0]?.id ?? null);
   readonly company = computed(() => this.companies().find((c) => c.id === this.companyId()) ?? null);
@@ -28,7 +33,7 @@ export class TenantContextService {
   });
   readonly profile = computed(() => {
     const facility = this.facility();
-    return facility ? industryProfile(facility.industryProfileId) : null;
+    return facility ? activeDemo().profile : null;
   });
 
   selectCompany(id: string): void {

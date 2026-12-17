@@ -118,7 +118,7 @@ export class ProcessesComponent {
 
   private readonly window = computed(() => {
     const q = this.ctx.query();
-    return q ? contextWindow(q.range, this.ctx.period.coverage) : null;
+    return q ? contextWindow(q.range, this.ctx.period.coverage()) : null;
   });
 
   protected readonly trendChart = computed(() => {

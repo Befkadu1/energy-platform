@@ -6,7 +6,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
-import { ILLUSTRATIVE_PRICE_LABEL } from '../../config/energy-prices.config';
+import { activeCurrency, activeDemo, ILLUSTRATIVE_PRICE_LABEL, sourceById } from '../../demos/demo-context';
 import { SERIES } from '../../config/chart-palette';
 import { loadFor, PlantContext } from '../../core/context/plant-context';
 import { ActionStatus, Audit, AuditStatus, Recommendation, Severity } from '../../models/audit.model';
@@ -51,6 +51,12 @@ export class EnergyAuditsComponent {
   private readonly energyService = inject(EnergyService);
 
   protected readonly priceLabel = ILLUSTRATIVE_PRICE_LABEL;
+  protected readonly currency = activeCurrency().code;
+  private readonly demo = activeDemo();
+  /** Main thermal fuel of the active demo, used for the fuel-saving labels. */
+  protected readonly keyFuel = sourceById(this.demo.keyFuelId ?? 'electricity');
+  protected readonly thermalFuelLabel = this.demo.thermalFuelLabel;
+  protected readonly fuelHeading = capitalise(this.demo.thermalFuelLabel);
   protected readonly fmt = formatNumber;
   protected readonly fmtCurrency = formatCurrency;
   protected readonly fmtEnergy = formatEnergy;
@@ -191,7 +197,7 @@ export class EnergyAuditsComponent {
         display: `${formatCurrency(value)}/yr`,
       };
     });
-    return rankedBarChart({ items: byProcess.sort((a, b) => b.value - a.value), unit: 'ETB' });
+    return rankedBarChart({ items: byProcess.sort((a, b) => b.value - a.value), unit: this.currency });
   });
 
   protected readonly statusSegments = computed<Segment[]>(() => {
@@ -208,4 +214,8 @@ export class EnergyAuditsComponent {
       return { label: s, value, color: colors[s], display: `${formatCurrency(value)}/yr` };
     });
   });
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

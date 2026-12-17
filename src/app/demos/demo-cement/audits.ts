@@ -1,20 +1,15 @@
-import { energySourceById } from '../config/energy-sources.config';
-import { priceFor } from '../config/energy-prices.config';
-import { Audit, Recommendation, Severity, ActionStatus } from '../models/audit.model';
-import { PlantDay } from '../models/plant.model';
-import { sumBy } from '../shared/utils/aggregate.utils';
-import { formatNumber } from '../shared/utils/format.utils';
+import { Audit, AuditDataset, Recommendation, Severity, ActionStatus } from '../../models/audit.model';
+import { PlantDay } from '../../models/plant.model';
+import { sumBy } from '../../shared/utils/aggregate.utils';
+import { formatNumber } from '../../shared/utils/format.utils';
+import { CEMENT_ENERGY_SOURCES, cementSourceById } from './energy-sources';
+import { cementPriceFor } from './prices';
 
 /**
  * Sample audits and recommendations for the demonstration plant.
  * Savings are estimated against the FY 2017/18 mock baseline so that every
  * figure is consistent with the dashboards. Costs use illustrative prices.
  */
-export interface AuditDataset {
-  audits: Audit[];
-  recommendations: Recommendation[];
-}
-
 const KWH_PER_KCAL = 0.001163;
 
 interface RecSpec {
@@ -186,13 +181,13 @@ const SPECS: RecSpec[] = [
   },
 ];
 
-export function buildDemoAudits(facilityId: string, days: PlantDay[]): AuditDataset {
+export function buildCementAudits(facilityId: string, days: PlantDay[]): AuditDataset {
   const processKwh = (id: string) => sumBy(days, (d) => d.processes[id]?.electricityKwh ?? 0);
   const plantKwh = sumBy(days, (d) => Object.values(d.processes).reduce((a, p) => a + p.electricityKwh, 0));
   const clinkerT = sumBy(days, (d) => d.intermediateOutputT);
-  const coal = energySourceById('coal-imported');
-  const electricityPrice = priceFor('electricity').pricePerUnit;
-  const coalPrice = priceFor('coal-imported').pricePerUnit;
+  const coal = cementSourceById('coal-imported');
+  const electricityPrice = cementPriceFor('electricity').pricePerUnit;
+  const coalPrice = cementPriceFor('coal-imported').pricePerUnit;
 
   const recommendations: Recommendation[] = SPECS.map((spec) => {
     const baseKwh = spec.processId === 'plant' ? plantKwh : processKwh(spec.processId);

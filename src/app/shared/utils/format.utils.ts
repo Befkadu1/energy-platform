@@ -1,7 +1,7 @@
-import { CURRENCY } from '../../config/currency.config';
+import { activeCurrency } from '../../demos/demo-context';
 
 const nf = (digits: number) =>
-  new Intl.NumberFormat(CURRENCY.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  new Intl.NumberFormat(activeCurrency().locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export function formatNumber(value: number | null | undefined, digits = 0): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -26,7 +26,7 @@ export function formatCurrency(value: number | null | undefined, compact = true)
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '–';
   }
-  return `${CURRENCY.symbol} ${compact ? formatCompact(value) : formatNumber(value)}`;
+  return `${activeCurrency().symbol} ${compact ? formatCompact(value) : formatNumber(value)}`;
 }
 
 export function formatPercent(value: number | null | undefined, digits = 1): string {

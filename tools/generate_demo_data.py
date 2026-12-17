@@ -8,7 +8,7 @@ not measured data and must never be presented as such (ADR-0006, AD-19).
 
 Usage (from the repository root):
 
-    python3 -I tools/generate_demo_data.py > src/app/mock-data/demo-plant-daily.data.ts
+    python3 -I tools/generate_demo_data.py > src/app/demos/demo-cement/daily.data.ts
 
 Only the Python standard library is used.
 """

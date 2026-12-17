@@ -51,3 +51,8 @@ export interface Recommendation {
   owner: string;
   dueDate: string;
 }
+
+export interface AuditDataset {
+  audits: Audit[];
+  recommendations: Recommendation[];
+}

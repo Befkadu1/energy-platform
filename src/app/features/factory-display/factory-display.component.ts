@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { DEMO_CONFIG } from '../../config/demo.config';
+import { activeDemo, demoPath } from '../../demos/demo-context';
 import { SERIES } from '../../config/chart-palette';
 import { loadFor } from '../../core/context/plant-context';
 import { TenantContextService } from '../../core/context/tenant-context.service';
@@ -58,7 +58,10 @@ export class FactoryDisplayComponent {
   readonly date = input<string>();
 
   protected readonly views = VIEWS;
-  protected readonly demo = DEMO_CONFIG;
+  protected readonly demo = activeDemo();
+  protected readonly demoPath = demoPath;
+  protected readonly intermediateLower = (this.demo.profile.intermediateProduct?.name ?? '').toLowerCase();
+  protected readonly primaryLower = this.demo.profile.primaryProduct.name.toLowerCase();
   protected readonly fmt = formatNumber;
   protected readonly fmtPct = formatPercent;
 
@@ -84,13 +87,13 @@ export class FactoryDisplayComponent {
   // ---- data scope ------------------------------------------------------------
   protected readonly reportDay = computed(() => {
     const d = this.date();
-    const { start, end } = DEMO_CONFIG.dataCoverage;
-    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= start && d <= end ? d : DEMO_CONFIG.referenceDate;
+    const { start, end } = this.demo.coverage;
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= start && d <= end ? d : this.demo.referenceDate;
   });
 
   private scoped(range: { start: string; end: string }): PlantQuery | null {
     const f = this.tenant.facility();
-    return f ? { companyId: f.companyId, facilityId: f.id, range: clampRange(range, DEMO_CONFIG.dataCoverage) } : null;
+    return f ? { companyId: f.companyId, facilityId: f.id, range: clampRange(range, this.demo.coverage) } : null;
   }
 
   private readonly dayQuery = computed(() => this.scoped({ start: this.reportDay(), end: this.reportDay() }));

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { MatIconModule } from '@angular/material/icon';
 import { MatTableModule } from '@angular/material/table';
 import { SERIES } from '../../config/chart-palette';
+import { activeDemo } from '../../demos/demo-context';
 import { loadFor, PlantContext } from '../../core/context/plant-context';
 import { EnergyService } from '../../services/energy.service';
 import { ProcessService } from '../../services/process.service';
@@ -50,6 +51,12 @@ export class ProductionComponent {
   private readonly processes = loadFor(this.ctx.query, (q) => this.processService.getPerformance(q));
 
   protected readonly profile = this.ctx.tenant.profile;
+  /** Wording comes from the active industry profile, e.g. "Cement" / "cement" for the cement demo. */
+  protected readonly primaryName = activeDemo().profile.primaryProduct.name;
+  protected readonly primaryLower = this.primaryName.toLowerCase();
+  protected readonly intermediateName = activeDemo().profile.intermediateProduct?.name ?? '';
+  protected readonly intermediateLower = this.intermediateName.toLowerCase();
+  protected readonly productNote = activeDemo().profile.productNote;
   protected readonly target = computed(() => this.ctx.tenant.facility()?.targets.electricityIntensity ?? 0);
 
   protected readonly kpi = computed(() => {
@@ -62,7 +69,7 @@ export class ProductionComponent {
       cement: formatNumber(s.primaryOutputT),
       clinker: formatNumber(s.intermediateOutputT),
       avgDaily: formatNumber(safeRatio(s.primaryOutputT, s.days), 0),
-      operatingDays: `${s.operatingDays} of ${s.days} days with cement output`,
+      operatingDays: `${s.operatingDays} of ${s.days} days with ${this.primaryLower} output`,
       dispatch: formatNumber(s.dispatchT),
       intensity: formatNumber(e.electricityIntensity, 1),
       plan,
@@ -87,7 +94,7 @@ export class ProductionComponent {
     const y = this.year();
     const q = this.ctx.query();
     if (!y || !q) return [];
-    const w = contextWindow(q.range, this.ctx.period.coverage);
+    const w = contextWindow(q.range, this.ctx.period.coverage());
     return y.daily.filter((d) => inRange(d.date, w));
   });
   private readonly dayHighlight = computed(() => {
@@ -147,7 +154,7 @@ export class ProductionComponent {
     const q = this.ctx.query();
     const profile = this.profile();
     if (!y || !q) return null;
-    const w = contextWindow(q.range, this.ctx.period.coverage, 30);
+    const w = contextWindow(q.range, this.ctx.period.coverage(), 30);
     const cementAvg = movingAverage(y.daily.map((d) => d.primaryOutputT), 7);
     const clinkerAvg = movingAverage(y.daily.map((d) => d.intermediateOutputT), 7);
     const idx = y.daily.map((d, i) => (inRange(d.date, w) ? i : -1)).filter((i) => i >= 0);
@@ -158,7 +165,7 @@ export class ProductionComponent {
         { name: `${profile?.intermediateProduct?.name} (7-day avg)`, type: 'line', color: SERIES.green, data: idx.map((i) => Math.round(clinkerAvg[i])) },
       ],
       unit: 't/day',
-      target: { value: this.ctx.tenant.facility()?.targets.plannedDailyOutput ?? 0, label: 'Plan (cement)' },
+      target: { value: this.ctx.tenant.facility()?.targets.plannedDailyOutput ?? 0, label: `Plan (${this.primaryLower})` },
     });
   });
 

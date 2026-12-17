@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { energySourceById } from '../../config/energy-sources.config';
-import { ILLUSTRATIVE_PRICE_LABEL, priceFor } from '../../config/energy-prices.config';
+import { activeDemo, demoPath, ILLUSTRATIVE_PRICE_LABEL, priceFor, sourceById } from '../../demos/demo-context';
 import { SERIES } from '../../config/chart-palette';
 import { loadFor, PlantContext } from '../../core/context/plant-context';
 import { PlantQuery } from '../../models/tenant.model';
@@ -62,6 +61,13 @@ export class DashboardComponent {
   private readonly productionService = inject(ProductionService);
 
   protected readonly priceLabel = ILLUSTRATIVE_PRICE_LABEL;
+  protected readonly demoPath = demoPath;
+  protected readonly demo = activeDemo();
+  protected readonly profile = this.demo.profile;
+  /** Lower-case primary product name for captions, e.g. "cement" or "finished fabric". */
+  protected readonly primaryLower = this.profile.primaryProduct.name.toLowerCase();
+  protected readonly currencyCode = this.demo.currency.code;
+  protected readonly variantNames = this.profile.productVariants.map((v) => v.name).join(' + ');
   protected readonly fmtCurrency = formatCurrency;
   protected readonly fmtEnergy = formatEnergy;
   protected readonly fmtPercent = formatPercent;
@@ -72,7 +78,7 @@ export class DashboardComponent {
     if (!q) return null;
     const prev = previousPeriod(q.range);
     // Only compare when the full previous period has data.
-    return prev.start >= this.ctx.period.coverage.start ? { ...q, range: prev } : null;
+    return prev.start >= this.ctx.period.coverage().start ? { ...q, range: prev } : null;
   });
 
   protected readonly energy = loadFor(this.ctx.query, (q) => this.energyService.getSummary(q));
@@ -136,7 +142,7 @@ export class DashboardComponent {
       unit: profile.thermalIntensity.unit,
       value: formatNumber(value, 0),
       status,
-      statusLabel: gap === null ? 'Kiln not operating in period' : gap <= 0 ? 'On or below target' : `${formatPercent(gap)} above target ${target}`,
+      statusLabel: gap === null ? 'No production in period' : gap <= 0 ? 'On or below target' : `${formatPercent(gap)} above target ${target}`,
       caption: `Production-weighted, as recorded · indicative best practice ${profile.thermalIntensity.benchmark.join('–')}`,
     };
   });
@@ -154,7 +160,7 @@ export class DashboardComponent {
   // ---- charts --------------------------------------------------------------
   private readonly window = computed(() => {
     const q = this.ctx.query();
-    return q ? contextWindow(q.range, this.ctx.period.coverage) : null;
+    return q ? contextWindow(q.range, this.ctx.period.coverage()) : null;
   });
 
   private readonly windowDays = computed(() => {
@@ -217,7 +223,7 @@ export class DashboardComponent {
       categories: dayLabels(days.map((d) => d.date)),
       series: [
         {
-          name: energySourceById('coal-imported').name,
+          name: sourceById(this.demo.keyFuelId ?? 'electricity').name,
           type: 'line',
           area: true,
           stack: 'energy',
@@ -241,7 +247,7 @@ export class DashboardComponent {
   protected readonly sourceSegments = computed<{ energy: Segment[]; cost: Segment[] }>(() => {
     const e = this.energy();
     if (!e) return { energy: [], cost: [] };
-    const sources = e.bySource.map((s) => ({ ...s, def: energySourceById(s.sourceId) }));
+    const sources = e.bySource.map((s) => ({ ...s, def: sourceById(s.sourceId) }));
     return {
       energy: sources.map((s) => ({
         label: s.def.name,
@@ -265,7 +271,7 @@ export class DashboardComponent {
       xUnit: 't',
       yUnit: 'kWh',
       color: SERIES.blue,
-      seriesName: 'Day (cement output vs electricity)',
+      seriesName: `Day (${this.primaryLower} output vs electricity)`,
       slope: { value: this.target(), label: `Target ${this.target()} kWh/t` },
     });
   });

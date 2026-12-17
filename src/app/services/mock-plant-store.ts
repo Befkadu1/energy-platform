@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { buildDemoAudits, AuditDataset } from '../mock-data/audits.mock';
-import { buildDemoPlantDays } from '../mock-data/plant-days.mock';
+import { activeDemo } from '../demos/demo-context';
+import { AuditDataset } from '../models/audit.model';
 import { PlantDay } from '../models/plant.model';
 import { DateRange } from '../models/tenant.model';
 import { inRange } from '../shared/utils/date.utils';
@@ -11,17 +11,19 @@ import { inRange } from '../shared/utils/date.utils';
  */
 @Injectable({ providedIn: 'root' })
 export class MockPlantStore {
-  private readonly builders: Record<string, () => PlantDay[]> = {
-    'demo-cement-plant': buildDemoPlantDays,
-  };
+  /** Caches are keyed by demo slug, so each customer's data is built once. */
   private readonly dayCache = new Map<string, PlantDay[]>();
   private readonly auditCache = new Map<string, AuditDataset>();
 
   days(facilityId: string): PlantDay[] {
-    let days = this.dayCache.get(facilityId);
+    const demo = activeDemo();
+    if (facilityId !== demo.facility.id) {
+      return [];
+    }
+    let days = this.dayCache.get(demo.slug);
     if (!days) {
-      days = this.builders[facilityId]?.() ?? [];
-      this.dayCache.set(facilityId, days);
+      days = demo.plantDays();
+      this.dayCache.set(demo.slug, days);
     }
     return days;
   }
@@ -35,10 +37,14 @@ export class MockPlantStore {
   }
 
   audits(facilityId: string): AuditDataset {
-    let data = this.auditCache.get(facilityId);
+    const demo = activeDemo();
+    if (facilityId !== demo.facility.id) {
+      return { audits: [], recommendations: [] };
+    }
+    let data = this.auditCache.get(demo.slug);
     if (!data) {
-      data = buildDemoAudits(facilityId, this.days(facilityId));
-      this.auditCache.set(facilityId, data);
+      data = demo.audits(this.days(facilityId));
+      this.auditCache.set(demo.slug, data);
     }
     return data;
   }

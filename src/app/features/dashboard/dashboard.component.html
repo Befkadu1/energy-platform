@@ -1,7 +1,7 @@
 <div class="page">
   <app-page-header
     title="Energy overview"
-    subtitle="Plant-wide energy consumption, cost and efficiency for the selected period. Electricity intensity is measured per tonne of cement produced."
+    [subtitle]="'Plant-wide energy consumption, cost and efficiency for the selected period. Electricity intensity is measured per tonne of ' + primaryLower + ' produced.'"
   />
 
   @if (kpi(); as k) {
@@ -24,19 +24,19 @@
         [unit]="k.total.unit"
         [delta]="k.totalDelta"
         [deltaLabel]="comparisonLabel()"
-        [caption]="'Final energy · ' + fmtPercent(k.thermalShare, 0) + ' thermal (coal)'"
+        [caption]="'Final energy · ' + fmtPercent(k.thermalShare, 0) + ' thermal (' + demo.thermalFuelLabel + ')'"
       />
       <app-kpi-card
         label="Energy cost (illustrative)"
         icon="payments"
         accent="#6a4ce2"
-        [value]="'ETB ' + k.cost"
+        [value]="currencyCode + ' ' + k.cost"
         [delta]="k.costDelta"
         [deltaLabel]="comparisonLabel()"
         caption="Assumed prices – not actual purchase prices"
       />
       <app-kpi-card
-        label="Cement production"
+        [label]="profile.primaryProduct.name + ' production'"
         icon="factory"
         accent="#00b894"
         [value]="k.output"
@@ -44,7 +44,7 @@
         [delta]="k.outputDelta"
         [deltaLabel]="comparisonLabel()"
         goodWhen="up"
-        caption="OPC + PPC, both cement mills"
+        [caption]="variantNames"
       />
       <app-kpi-card
         label="Electricity intensity"
@@ -55,7 +55,7 @@
         [delta]="k.intensityDelta"
         [deltaLabel]="comparisonLabel()"
         goodWhen="down"
-        [caption]="'Plant electricity per tonne cement · target ' + target()"
+        [caption]="'Plant electricity per tonne ' + primaryLower + ' · target ' + target()"
       />
       <app-kpi-card
         label="Consumption against target"
@@ -142,17 +142,17 @@
   <section class="grid grid-2">
     <app-chart-card
       title="Energy consumption vs production"
-      subtitle="Each dot is one day: cement output (t) against plant electricity (kWh)"
-      footnote="Dots above the dashed line used more electricity per tonne than the target. Days without cement output are excluded."
+      [subtitle]="'Each dot is one day: ' + primaryLower + ' output (t) against plant electricity (kWh)'"
+      [footnote]="'Dots above the dashed line used more electricity per tonne than the target. Days without ' + primaryLower + ' output are excluded.'"
     >
-      <app-chart [options]="scatter()" height="320px" ariaLabel="Electricity versus cement production by day" />
+      <app-chart [options]="scatter()" height="320px" [ariaLabel]="'Electricity versus ' + primaryLower + ' production by day'" />
     </app-chart-card>
 
     @if (intensity(); as i) {
       <app-chart-card
         title="Energy intensity trend"
-        [subtitle]="'Electricity per tonne cement (kWh/t) · ' + i.basis"
-        footnote="Rolling or weekly ratios smooth out days when kilns or mills stop."
+        [subtitle]="'Electricity per tonne ' + primaryLower + ' (kWh/t) · ' + i.basis"
+        footnote="Rolling or weekly ratios smooth out days when production stops."
       >
         <app-chart [options]="i.options" height="320px" ariaLabel="Electricity intensity trend" />
       </app-chart-card>
@@ -161,7 +161,7 @@
 
   <section class="grid grid-2">
     <app-chart-card title="Electricity by process" subtitle="Share of plant electricity in the selected period">
-      <a card-actions mat-button routerLink="/processes">Process monitoring <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
+      <a card-actions mat-button [routerLink]="demoPath('processes')">Process monitoring <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
       @if (processChart(); as opt) {
         <app-chart [options]="opt" height="260px" ariaLabel="Electricity share by process" />
       }
@@ -171,7 +171,7 @@
       title="Top open savings opportunities"
       [subtitle]="openSavings().count + ' open audit actions · ' + fmtEnergy(openSavings().electricityKwh) + '/yr electricity'"
     >
-      <a card-actions mat-button routerLink="/audits">Energy audits <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
+      <a card-actions mat-button [routerLink]="demoPath('audits')">Energy audits <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
       <ul class="opps">
         @for (r of openSavings().top; track r.id) {
           <li>

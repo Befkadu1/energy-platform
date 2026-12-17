@@ -20,7 +20,7 @@ export class PlantContext {
   /** Query for the whole data period (used for monthly context charts). */
   readonly fullPeriodQuery = computed<PlantQuery | null>(() => {
     const q = this.query();
-    return q ? { ...q, range: this.period.coverage } : null;
+    return q ? { ...q, range: this.period.coverage() } : null;
   });
 }
 

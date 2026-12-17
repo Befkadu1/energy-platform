@@ -1,5 +1,5 @@
 import { IndustryProfile } from '../../models/industry-profile.model';
-import { SERIES } from '../chart-palette';
+import { SERIES } from '../../config/chart-palette';
 
 /**
  * Cement manufacturing profile. Benchmarks are indicative ranges for context
@@ -14,6 +14,8 @@ export const CEMENT_PROFILE: IndustryProfile = {
     { id: 'ppc', name: 'PPC', unit: 't', color: SERIES.aqua },
   ],
   intermediateProduct: { id: 'clinker', name: 'Clinker', unit: 't' },
+  productNote:
+    'OPC = Ordinary Portland Cement · PPC = Portland Pozzolana Cement. PPC replaces part of the clinker with pozzolana, which lowers energy per tonne of cement.',
   thermalIntensity: { label: 'Kiln specific heat consumption', unit: 'kcal/kg clinker', benchmark: [690, 740] },
   processes: [
     {

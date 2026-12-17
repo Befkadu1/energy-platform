@@ -6,9 +6,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { CURRENCY } from '../../config/currency.config';
-import { energySourceById } from '../../config/energy-sources.config';
-import { ILLUSTRATIVE_PRICE_LABEL } from '../../config/energy-prices.config';
+import { activeCurrency, activeDemo, ILLUSTRATIVE_PRICE_LABEL, sourceById } from '../../demos/demo-context';
 import { SERIES } from '../../config/chart-palette';
 import { loadFor, PlantContext } from '../../core/context/plant-context';
 import { DailyEnergyPoint, FacilityEnergySource } from '../../models/energy.model';
@@ -61,7 +59,14 @@ export class EnergyConsumptionComponent {
   private readonly energyService = inject(EnergyService);
 
   protected readonly priceLabel = ILLUSTRATIVE_PRICE_LABEL;
-  protected readonly currency = CURRENCY.code;
+  protected readonly currency = activeCurrency().code;
+  private readonly demo = activeDemo();
+  /** Main thermal fuel of the active demo (catalogue id, unit and short name drive the labels). */
+  protected readonly keyFuelId = this.demo.keyFuelId ?? '';
+  protected readonly keyFuel = sourceById(this.keyFuelId || 'electricity');
+  protected readonly fuelHeading = capitalise(this.demo.thermalFuelLabel);
+  protected readonly primaryName = this.demo.profile.primaryProduct.name;
+  protected readonly primaryLower = this.primaryName.toLowerCase();
   protected readonly fmt = formatNumber;
   protected readonly fmtEnergy = formatEnergy;
   protected readonly fmtCurrency = formatCurrency;
@@ -74,7 +79,7 @@ export class EnergyConsumptionComponent {
   protected readonly kpi = computed(() => {
     const s = this.summary();
     if (!s) return null;
-    const coal = s.bySource.find((b) => b.sourceId === 'coal-imported');
+    const coal = s.bySource.find((b) => b.sourceId === this.keyFuelId);
     return {
       electricity: energyParts(s.electricityKwh),
       avgDaily: energyParts(s.days ? s.electricityKwh / s.days : 0),
@@ -112,7 +117,7 @@ export class EnergyConsumptionComponent {
     timeSeriesChart({
       categories: this.months().map((m) => formatMonthShort(m.key)),
       series: this.meteredIds().map((id) => {
-        const def = energySourceById(id);
+        const def = sourceById(id);
         const price = this.sources()?.find((s) => s.source.id === id)?.price.pricePerUnit ?? 0;
         return {
           name: def.name,
@@ -131,7 +136,7 @@ export class EnergyConsumptionComponent {
     timeSeriesChart({
       categories: this.months().map((m) => formatMonthShort(m.key)),
       series: this.meteredIds().map((id) => {
-        const def = energySourceById(id);
+        const def = sourceById(id);
         return {
           name: def.name,
           stack: 'energy',
@@ -148,7 +153,7 @@ export class EnergyConsumptionComponent {
     const y = this.year();
     const q = this.ctx.query();
     if (!y || !q) return [];
-    const w = contextWindow(q.range, this.ctx.period.coverage);
+    const w = contextWindow(q.range, this.ctx.period.coverage());
     return y.daily.filter((d) => inRange(d.date, w));
   });
   private readonly dayHighlight = computed(() => {
@@ -159,7 +164,7 @@ export class EnergyConsumptionComponent {
   /** One small chart per metered source, each in its own physical unit. */
   protected readonly dailyCharts = computed(() =>
     this.meteredIds().map((id) => {
-      const def = energySourceById(id);
+      const def = sourceById(id);
       const isKwh = def.unit === 'kWh';
       return {
         id,
@@ -189,7 +194,7 @@ export class EnergyConsumptionComponent {
     if (!s) return null;
     const ids = s.bySource.map((b) => b.sourceId);
     return timeSeriesChart({
-      categories: ids.map((id) => energySourceById(id).name),
+      categories: ids.map((id) => sourceById(id).name),
       series: [
         {
           name: 'Share of final energy',
@@ -211,7 +216,7 @@ export class EnergyConsumptionComponent {
   protected readonly costPerUnitEnergy = computed(() => {
     const s = this.summary();
     return (s?.bySource ?? []).map((b) => ({
-      name: energySourceById(b.sourceId).name,
+      name: sourceById(b.sourceId).name,
       etbPerMwh: safeRatio(b.cost, b.energyKwh / 1000),
     }));
   });
@@ -227,7 +232,7 @@ export class EnergyConsumptionComponent {
     if (!s) return [];
     const toRow = (key: string, label: string, items: DailyEnergyPoint[]): HistoryRow => {
       const electricityKwh = sumBy(items, (d) => d.electricityKwh);
-      const coalT = sumBy(items, (d) => d.bySource['coal-imported'] ?? 0);
+      const coalT = sumBy(items, (d) => d.bySource[this.keyFuelId] ?? 0);
       const outputT = sumBy(items, (d) => d.primaryOutputT);
       return {
         key,
@@ -284,11 +289,11 @@ export class EnergyConsumptionComponent {
     const header = [
       'Period',
       'Electricity (kWh)',
-      'Coal imported (t)',
-      'Coal energy (MWh)',
+      `${this.fuelHeading} (${this.keyFuel.unit})`,
+      `${this.fuelHeading} energy (MWh)`,
       'Total final energy (MWh)',
       `Illustrative cost (${this.currency})`,
-      'Cement (t)',
+      `${this.primaryName} (t)`,
       'Electricity intensity (kWh/t)',
     ];
     const lines = this.sortedRows().map((r) =>
@@ -320,4 +325,8 @@ export class EnergyConsumptionComponent {
   protected percent(v: number): string {
     return formatPercent(v);
   }
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

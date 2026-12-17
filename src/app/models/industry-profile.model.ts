@@ -11,6 +11,8 @@ export interface IndustryProfile {
   productVariants: ProductDefinition[];
   /** Intermediate product reported alongside the primary product (e.g. clinker). */
   intermediateProduct?: ProductDefinition;
+  /** Optional explanatory note shown under the product-mix chart (e.g. product grade definitions). */
+  productNote?: string;
   processes: ProcessDefinition[];
   thermalIntensity?: {
     label: string;

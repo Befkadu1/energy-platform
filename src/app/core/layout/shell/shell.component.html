@@ -7,10 +7,10 @@
     [fixedInViewport]="isMobile()"
   >
     <div class="brand">
-      <span class="brand-mark"><mat-icon>bolt</mat-icon></span>
+      <span class="brand-mark" [style.background-color]="demo.branding.accent"><mat-icon>bolt</mat-icon></span>
       <span class="brand-text">
-        <span class="brand-name">{{ branding.productName }}</span>
-        <span class="brand-tag">{{ branding.tagline }}</span>
+        <span class="brand-name">{{ demo.branding.productName }}</span>
+        <span class="brand-tag">{{ demo.branding.tagline }}</span>
       </span>
     </div>
 
@@ -20,7 +20,7 @@
         @for (item of section.items; track item.path) {
           <a
             class="nav-item"
-            [routerLink]="item.path"
+            [routerLink]="demoPath(item.path)"
             routerLinkActive="active"
             #rla="routerLinkActive"
             [attr.aria-current]="rla.isActive ? 'page' : null"
@@ -90,7 +90,7 @@
     </main>
 
     <footer class="app-footer">
-      {{ branding.productName }} · Prototype with mock data · Costs use illustrative prices (ETB)
+      {{ demo.branding.productName }} · Prototype with mock data · Costs use illustrative prices ({{ demo.currency.code }})
     </footer>
   </mat-sidenav-content>
 </mat-sidenav-container>

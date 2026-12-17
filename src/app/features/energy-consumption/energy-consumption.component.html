@@ -7,9 +7,9 @@
   @if (kpi(); as k) {
     <section class="grid grid-kpi">
       <app-kpi-card label="Electricity" icon="bolt" accent="#257de0" [value]="k.electricity.value" [unit]="k.electricity.unit" [caption]="'Average ' + k.avgDaily.value + ' ' + k.avgDaily.unit + ' per day'" />
-      <app-kpi-card label="Coal – imported (kiln)" icon="local_fire_department" accent="#f47230" [value]="k.coalT" unit="t" [caption]="'≈ ' + k.coalEnergy + ' final energy'" />
+      <app-kpi-card [label]="keyFuel.name" icon="local_fire_department" accent="#f47230" [value]="k.coalT" [unit]="keyFuel.unit" [caption]="'≈ ' + k.coalEnergy + ' final energy'" />
       <app-kpi-card label="Total final energy" icon="functions" accent="#4b5565" [value]="k.total.value" [unit]="k.total.unit" caption="Electricity + fuels, converted to kWh" />
-      <app-kpi-card label="Energy cost (illustrative)" icon="payments" accent="#6a4ce2" [value]="k.cost" [caption]="'≈ ETB ' + k.costPerT + ' per tonne cement'" />
+      <app-kpi-card label="Energy cost (illustrative)" icon="payments" accent="#6a4ce2" [value]="k.cost" [caption]="'≈ ' + currency + ' ' + k.costPerT + ' per tonne ' + primaryLower" />
     </section>
   }
 
@@ -61,7 +61,7 @@
   </section>
 
   <section class="grid grid-2">
-    <app-chart-card title="Energy costs by source" subtitle="Illustrative cost per month (million ETB) · selected period shaded" badge="Illustrative prices" badgeTone="simulated" [badgeTooltip]="priceLabel">
+    <app-chart-card title="Energy costs by source" subtitle="Illustrative cost per month (million {{ currency }}) · selected period shaded" badge="Illustrative prices" badgeTone="simulated" [badgeTooltip]="priceLabel">
       <app-chart [options]="monthlyCostChart()" ariaLabel="Monthly energy cost by source" />
     </app-chart-card>
     <app-chart-card title="Monthly final energy by source" subtitle="MWh per month (fuels converted with the factors shown above)">
@@ -120,11 +120,11 @@
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.electricityKwh) }}</td>
         </ng-container>
         <ng-container matColumnDef="coalT">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Coal (t)</th>
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">{{ fuelHeading }} ({{ keyFuel.unit }})</th>
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.coalT, 1) }}</td>
         </ng-container>
         <ng-container matColumnDef="coalMwh">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Coal energy (MWh)</th>
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">{{ fuelHeading }} energy (MWh)</th>
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.coalMwh) }}</td>
         </ng-container>
         <ng-container matColumnDef="totalMwh">
@@ -136,11 +136,11 @@
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.cost) }}</td>
         </ng-container>
         <ng-container matColumnDef="outputT">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">Cement (t)</th>
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">{{ primaryName }} (t)</th>
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.outputT) }}</td>
         </ng-container>
         <ng-container matColumnDef="intensity">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">kWh/t cement</th>
+          <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="right">kWh/t {{ primaryLower }}</th>
           <td mat-cell *matCellDef="let r" class="right num">{{ fmt(r.intensity, 1) }}</td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>

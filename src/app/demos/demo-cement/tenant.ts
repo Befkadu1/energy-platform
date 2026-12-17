@@ -1,12 +1,9 @@
-import { Company, Facility } from '../models/tenant.model';
+import { Company, Facility } from '../../models/tenant.model';
 
 /** Fictional demonstration tenant. No real company, customer data or credentials (ADR-0006). */
-export const MOCK_COMPANIES: Company[] = [
-  { id: 'demo-cement', name: 'Demo Cement Co.', industry: 'Cement manufacturing' },
-];
+export const CEMENT_COMPANY: Company = { id: 'demo-cement', name: 'Demo Cement Co.', industry: 'Cement manufacturing' };
 
-export const MOCK_FACILITIES: Facility[] = [
-  {
+export const CEMENT_FACILITY: Facility = {
     id: 'demo-cement-plant',
     companyId: 'demo-cement',
     name: 'Demo Cement Plant',
@@ -17,5 +14,4 @@ export const MOCK_FACILITIES: Facility[] = [
       thermalIntensity: 740,
       plannedDailyOutput: 3200,
     },
-  },
-];
+};

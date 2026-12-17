@@ -1,5 +1,5 @@
-import { EnergySourceDefinition } from '../models/energy.model';
-import { SERIES } from './chart-palette';
+import { EnergySourceDefinition } from '../../models/energy.model';
+import { SERIES } from '../../config/chart-palette';
 
 const KWH_PER_KCAL = 0.001163;
 
@@ -8,7 +8,7 @@ const KWH_PER_KCAL = 0.001163;
  * energy (kWh) per physical unit so physical quantities are never mixed with
  * energy quantities without an explicit conversion.
  */
-export const ENERGY_SOURCES: EnergySourceDefinition[] = [
+export const CEMENT_ENERGY_SOURCES: EnergySourceDefinition[] = [
   {
     id: 'electricity',
     name: 'Electricity (grid)',
@@ -121,8 +121,8 @@ export const ENERGY_SOURCES: EnergySourceDefinition[] = [
   },
 ];
 
-export function energySourceById(id: string): EnergySourceDefinition {
-  const found = ENERGY_SOURCES.find((s) => s.id === id);
+export function cementSourceById(id: string): EnergySourceDefinition {
+  const found = CEMENT_ENERGY_SOURCES.find((s) => s.id === id);
   if (!found) {
     throw new Error(`Unknown energy source: ${id}`);
   }

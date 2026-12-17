@@ -1,13 +1,12 @@
-import { EnergyPrice } from '../models/energy.model';
+import { EnergyPrice } from '../../models/energy.model';
 
 /**
  * ILLUSTRATIVE energy prices in ETB per physical unit.
  * These are assumptions for demonstration only – NOT actual purchase prices
  * of any factory. Change them here; every cost figure is derived from them.
  */
-export const ILLUSTRATIVE_PRICE_LABEL = 'Illustrative energy prices – not actual purchase prices';
 
-export const ILLUSTRATIVE_ENERGY_PRICES: EnergyPrice[] = [
+export const CEMENT_ENERGY_PRICES: EnergyPrice[] = [
   { sourceId: 'electricity', pricePerUnit: 2.0, unit: 'kWh' },
   { sourceId: 'coal-imported', pricePerUnit: 9500, unit: 't' },
   { sourceId: 'coal-local', pricePerUnit: 4200, unit: 't' },
@@ -21,7 +20,7 @@ export const ILLUSTRATIVE_ENERGY_PRICES: EnergyPrice[] = [
   { sourceId: 'biomass', pricePerUnit: 2500, unit: 't' },
 ];
 
-export function priceFor(sourceId: string): EnergyPrice {
-  const price = ILLUSTRATIVE_ENERGY_PRICES.find((p) => p.sourceId === sourceId);
+export function cementPriceFor(sourceId: string): EnergyPrice {
+  const price = CEMENT_ENERGY_PRICES.find((p) => p.sourceId === sourceId);
   return price ?? { sourceId, pricePerUnit: 0, unit: '' };
 }

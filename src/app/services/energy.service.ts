@@ -1,8 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
-import { ENERGY_SOURCES, energySourceById } from '../config/energy-sources.config';
-import { priceFor } from '../config/energy-prices.config';
-import { DEMO_SOURCE_STATUS } from '../mock-data/facility-energy-sources.mock';
+import { activeDemo, priceFor, sourceById } from '../demos/demo-context';
 import {
   DailyEnergyPoint,
   EnergySummary,
@@ -38,9 +36,10 @@ export class MockEnergyService extends EnergyService {
   private readonly store = inject(MockPlantStore);
 
   getSources(facilityId: string): Observable<FacilityEnergySource[]> {
-    const statuses = facilityId === 'demo-cement-plant' ? DEMO_SOURCE_STATUS : {};
+    const demo = activeDemo();
+    const statuses = facilityId === demo.facility.id ? demo.sourceStatus : {};
     return of(
-      ENERGY_SOURCES.map((source) => ({
+      demo.energySources.map((source) => ({
         source,
         status: statuses[source.id]?.status ?? 'not-metered',
         note: statuses[source.id]?.note,
@@ -60,7 +59,7 @@ export class MockEnergyService extends EnergyService {
     days.forEach((d) => Object.keys(d.fuels).forEach((id) => sourceIds.add(id)));
     const bySource: SourceConsumption[] = [...sourceIds].map((id) => {
       const quantity = sumBy(daily, (d) => d.bySource[id] ?? 0);
-      const source = energySourceById(id);
+      const source = sourceById(id);
       return {
         sourceId: id,
         quantity,
@@ -97,7 +96,7 @@ function toDailyEnergy(day: PlantDay): DailyEnergyPoint {
   let thermalKwh = 0;
   let cost = electricityKwh * priceFor('electricity').pricePerUnit;
   for (const [id, qty] of Object.entries(day.fuels)) {
-    thermalKwh += qty * energySourceById(id).kwhPerUnit;
+    thermalKwh += qty * sourceById(id).kwhPerUnit;
     cost += qty * priceFor(id).pricePerUnit;
   }
   return {
