@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { ENERGY_SOURCES, energySourceById } from '../config/energy-sources.config';
 import { priceFor } from '../config/energy-prices.config';
-import { NCSC_SOURCE_STATUS } from '../mock-data/facility-energy-sources.mock';
+import { DEMO_SOURCE_STATUS } from '../mock-data/facility-energy-sources.mock';
 import {
   DailyEnergyPoint,
   EnergySummary,
@@ -38,7 +38,7 @@ export class MockEnergyService extends EnergyService {
   private readonly store = inject(MockPlantStore);
 
   getSources(facilityId: string): Observable<FacilityEnergySource[]> {
-    const statuses = facilityId === 'ncsc-plant' ? NCSC_SOURCE_STATUS : {};
+    const statuses = facilityId === 'demo-cement-plant' ? DEMO_SOURCE_STATUS : {};
     return of(
       ENERGY_SOURCES.map((source) => ({
         source,

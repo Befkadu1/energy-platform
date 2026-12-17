@@ -15,7 +15,7 @@ export const DEMO_CONFIG = {
   periodLabel: 'FY 2017/18 (Jul 2017 – Jun 2018)',
   shortNotice: 'Demonstration data',
   notice:
-    'Demonstration environment – figures are mock data modelled on a historical NCSC daily production report (Jul 2017 – Jun 2018). Not a live connection to the factory.',
+    'Demonstration environment – all figures are fictional, generated for a hypothetical cement plant (Jul 2017 – Jun 2018). They are not measured data and not a live connection to any plant.',
 } as const;
 
 export const BRANDING = {

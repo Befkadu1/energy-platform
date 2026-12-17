@@ -1,13 +1,13 @@
 import { MeteringStatus } from '../models/energy.model';
 
-/** Site-specific status of each catalogue source (NCSC demonstration plant). */
-export const NCSC_SOURCE_STATUS: Record<string, { status: MeteringStatus; note?: string }> = {
+/** Site-specific status of each catalogue source in the fictional demonstration plant. */
+export const DEMO_SOURCE_STATUS: Record<string, { status: MeteringStatus; note?: string }> = {
   electricity: {
     status: 'metered',
-    note: 'Daily values modelled from section outputs using kWh/t from the daily report',
+    note: 'Daily values modelled from section outputs and illustrative specific consumption',
   },
-  'coal-imported': { status: 'metered', note: 'Kiln firing (main burner + preheater) from the daily report' },
-  'coal-local': { status: 'not-metered', note: 'Listed in the daily report – no kiln firing recorded in FY 2017/18' },
-  'pet-coke': { status: 'not-metered', note: 'Listed in the daily report – no consumption recorded in FY 2017/18' },
-  diesel: { status: 'not-metered', note: 'Kiln diesel field present – no consumption recorded in FY 2017/18' },
+  'coal-imported': { status: 'metered', note: 'Kiln firing (main burner and preheater), demonstration data' },
+  'coal-local': { status: 'not-metered', note: 'Not used by the demonstration plant' },
+  'pet-coke': { status: 'not-metered', note: 'Not used by the demonstration plant' },
+  diesel: { status: 'not-metered', note: 'No consumption in the demonstration data' },
 };
