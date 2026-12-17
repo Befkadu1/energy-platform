@@ -5,7 +5,7 @@
 | **Status** | Proposed: target architecture for the production platform |
 | **Date** | 2026-12-16 |
 | **Applies to** | `energy-platform` repository (currently the frontend prototype) |
-| **Related** | [Access control](access-control.md) · [Domain model](domain-model.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) · [ADR-0001: no broker in MVP](decisions/ADR-0001-mvp-background-processing.md) |
+| **Related** | [Access control](access-control.md) · [ADR-0002](decisions/ADR-0002-access-levels-and-organisation-model.md) · [Domain model](domain-model.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) · [ADR-0001: no broker in MVP](decisions/ADR-0001-mvp-background-processing.md) |
 
 ## 1. Purpose
 
@@ -22,7 +22,7 @@ This document records:
 | # | Principle | What it means in practice |
 |---|---|---|
 | P1 | **Industry-agnostic core** | Shared code never names a process, product, unit or KPI. Cement, textile and steel are *configuration* (templates), not code. A new industry is added with seed data, not a pull request to components. |
-| P2 | **Templates are separate from resources** | Industry, process, equipment and KPI *templates* are global catalogue entries. A company's *factories, processes and equipment* are tenant-owned instances created from, and then customised beyond, those templates. |
+| P2 | **Templates are separate from resources** | Industry, process, equipment and KPI *templates* are global catalogue entries. A company's *facilities, processes and equipment* are tenant-owned instances created from, and then customised beyond, those templates. |
 | P3 | **Tenant isolation by default** | Every tenant-owned row carries `tenant_id`. Isolation is enforced in the application layer **and** in the database (row-level security). Cross-tenant access needs explicit membership. |
 | P4 | **One generic measurement model** | Energy, production and process variables are all measurements on a *measurement point* with a *metric*, *unit* and *reading type*. There are no per-industry columns like `clinker_t`. |
 | P5 | **Configurable, reusable KPIs** | Intensity and efficiency KPIs are declarative definitions (numerator, denominator, aggregation, unit), evaluated by one engine. `kWh/t cement` and `kWh/kg fabric` are two rows, not two functions. |
@@ -157,9 +157,10 @@ The layered view above is the *target*. The MVP deploys a deliberately small sub
 flowchart TB
     subgraph USERS["Users"]
         direction LR
-        U1["COMPANY_ADMIN<br/>manual entry · configuration · users"]
-        U2["ENERGY_AUDITOR<br/>analysis · audit reports"]
-        U3["DISPLAY_VIEWER<br/>factory TV · read-only"]
+        U0["SUPER_ADMIN<br/>tenants · companies · platform settings"]
+        U1["ADMIN<br/>manual entry · configuration · users (assigned facilities)"]
+        U2["VIEWER<br/>dashboards · reports · read-only (assigned facilities)"]
+        U3["VIEWER (display account)<br/>factory TV · read-only"]
     end
 
     subgraph WEBC["Container: web"]
@@ -208,8 +209,8 @@ flowchart LR
     end
 
     subgraph domain["libs/domain"]
-        IAM["identity<br/>users · memberships · roles"]
-        ORG["organization<br/>tenants · factories"]
+        IAM["identity<br/>users · access rows · levels"]
+        ORG["organization<br/>tenants · facilities"]
         IND["industry<br/>templates · metrics · units · KPI definitions"]
         PRC["processes<br/>process instances"]
         EQP["equipment<br/>equipment · measurement points"]
@@ -248,14 +249,14 @@ flowchart LR
 
 | Module | Owns (tables / aggregates) | Key responsibilities |
 |---|---|---|
-| `identity` | users, memberships (role + factory scope), invitations, refresh tokens, display devices (later) | Login, token issue, membership-based tenant access, RBAC with three roles defined centrally ([access-control](access-control.md)) |
-| `organization` | tenants, factories (sites), factory settings | Tenant lifecycle, factories with time zone, currency and the selected industry template |
+| `identity` | users, user facility access (`user_facility_access`: level + scope per facility), invitations, refresh tokens, display devices (later) | Login, token issue, access resolved per request from the user's active access rows, RBAC with three levels defined centrally ([access-control](access-control.md), [ADR-0002](decisions/ADR-0002-access-levels-and-organisation-model.md)) |
+| `organization` | tenants, companies, facilities, facility settings | Tenant lifecycle, facilities with time zone, currency and the selected industry template |
 | `industry` | industry / process / equipment templates, metric definitions, units, energy carriers, KPI definitions, product templates | The global catalogue that keeps the platform industry-agnostic. Versioned templates. Tenant-level custom definitions. |
 | `processes` | process instances (hierarchical) | Instantiate processes from templates ("Kiln 1" from "Kiln"), rename, add custom processes, order and archive them |
 | `equipment` | equipment instances, measurement points | Equipment ("Rotary Kiln 01"), meters/points, multipliers (CT ratios), point-to-equipment assignment history |
 | `energy` | measurements, import batches, carrier properties (NCV, price) | Ingestion, validation, unit normalisation, cumulative → interval derivation, energy conversion, provenance |
 | `production` | products, production records (as measurements on production points), production plans | Output per process and product, plans and targets |
-| `analytics` | KPI assignments, targets, materialised KPI values, aggregates | The KPI evaluation engine, roll-ups (hour / day / month in factory time zone), benchmarks, comparisons |
+| `analytics` | KPI assignments, targets, materialised KPI values, aggregates | The KPI evaluation engine, roll-ups (hour / day / month in facility time zone), benchmarks, comparisons |
 | `reporting` | report definitions, generated report files | On-demand exports in the request (MVP). Scheduled reports later, via a background task. |
 | `auditing` | energy audits, findings, recommendations, actions | The energy audit workflow (already prototyped). Links findings to processes, equipment and KPI evidence. |
 | `integrations` | data sources, point mappings, import templates | Mapping external tags or columns to measurement points. Stage 6: protocol adapters. |
@@ -274,8 +275,8 @@ The same Process Monitoring page must render a cement plant and a textile mill. 
 
 | Concern | Prototype today | Target |
 |---|---|---|
-| Plant structure | `IndustryProfile.processes` from a TS file | `GET /factories/{id}/structure` returns the process tree, equipment and measurement points with display metadata (icon, colour and order, inherited from templates and overridable) |
-| KPI cards | Hand-written per page ("Cement production", "Kiln heat consumption") | `GET /factories/{id}/kpis?scope=…` returns KPI definitions plus values. One `<app-kpi-card>` loop renders whatever the factory's industry configures. |
+| Plant structure | `IndustryProfile.processes` from a TS file | `GET /facilities/{id}/structure` returns the process tree, equipment and measurement points with display metadata (icon, colour and order, inherited from templates and overridable) |
+| KPI cards | Hand-written per page ("Cement production", "Kiln heat consumption") | `GET /facilities/{id}/kpis?scope=…` returns KPI definitions plus values. One `<app-kpi-card>` loop renders whatever the facility's industry configures. |
 | Charts | Per-page builders over `PlantDay` | Generic series endpoints (`/measurements/series`, `/kpis/{code}/series`) feed existing chart builders (`timeSeriesChart`, `rankedBarChart`, …), with labels and units from metric definitions |
 | Dashboard layout | Fixed templates per page | **Dashboard definitions:** a widget-layout JSON per industry template, overridable per tenant. Introduced in Stage 4. Until then, generic pages iterate over configured KPIs and processes. |
 | Data services | `Mock*Service` | `Http*Service` implementing the same abstract classes, generated contract types and an environment flag `dataMode: 'mock' \| 'api'`. The GitHub Pages demo keeps `mock`. |
@@ -308,7 +309,7 @@ flowchart LR
     end
 
     subgraph READ["Dashboard request: on demand"]
-        AGG["SQL aggregation<br/>day · week · month in factory time zone"]
+        AGG["SQL aggregation<br/>day · week · month in facility time zone"]
         KPI["KPI engine<br/>Σ numerator ÷ Σ denominator"]
         AGG --> KPI
     end
@@ -328,8 +329,8 @@ Key rules (detailed in [domain-model §5](domain-model.md#5-measurement-concepts
 
 - **Cumulative readings** (energy-meter registers) are never summed. The system derives **interval consumption** from consecutive readings, handling meter rollover, replacement and resets. All analytics operate on interval consumption.
 - Each measurement point has **one canonical unit**. Incoming values are converted at entry, and the original value and unit are kept with the entry (and, later, in import staging records) for traceability.
-- **Fuel quantities become energy** through carrier properties (net calorific value) that are effective-dated per factory. This reproduces the prototype's coal conversion (6,000 kcal/kg ≈ 6,978 kWh/t) as data, not code.
-- **Day boundaries use the factory's time zone.** Timestamps are stored in UTC.
+- **Fuel quantities become energy** through carrier properties (net calorific value) that are effective-dated per facility. This reproduces the prototype's coal conversion (6,000 kcal/kg ≈ 6,978 kWh/t) as data, not code.
+- **Day boundaries use the facility's time zone.** Timestamps are stored in UTC.
 - Every value carries **provenance** (`source_type`: meter / import / manual / calculated / estimated / simulated) and a **quality** flag. Simulated data, such as an hourly shape derived from daily totals, stays labelled all the way to the UI.
 
 ## 9. Multi-tenancy (summary)
@@ -337,10 +338,10 @@ Key rules (detailed in [domain-model §5](domain-model.md#5-measurement-concepts
 Details are in [database-design §4](database-design.md#4-multi-tenancy-and-isolation).
 
 - Shared PostgreSQL database with shared tables. Every tenant-owned table has `tenant_id NOT NULL`.
-- **Defence in depth:** (1) the API resolves the tenant from the authenticated membership, never from a free-form header alone; (2) repositories always filter by `tenant_id`; (3) PostgreSQL **row-level security** policies on `current_setting('app.tenant_id')`, set per transaction with `SET LOCAL`; (4) **composite foreign keys** `(tenant_id, id)`, so a row can never reference another tenant's parent.
+- **Defence in depth:** (1) the API resolves the user from the token and derives the tenant from the target facility, validated against the user's access rows, never from a tenant ID supplied by the client; (2) repositories always filter by `tenant_id`; (3) PostgreSQL **row-level security** policies on `current_setting('app.tenant_id')`, set per transaction with `SET LOCAL`; (4) **composite foreign keys** `(tenant_id, id)`, so a row can never reference another tenant's parent.
 - Global catalogue rows (industry templates, units, system KPI definitions) have no tenant. Tenant-custom definitions use the same tables with a `tenant_id`.
-- Users can belong to several tenants, for example an `ENERGY_AUDITOR` serving many companies, **only through explicit memberships** granted by each company's `COMPANY_ADMIN`, each with its own role, factory scope and optional end date.
-- **Three MVP roles:** `COMPANY_ADMIN`, `DISPLAY_VIEWER` (read-only, enforced in the backend) and `ENERGY_AUDITOR` (assigned scope only). The full matrix and enforcement design are in [access-control.md](access-control.md).
+- Users can reach several tenants or companies, for example an external auditor, **only through explicit access rows** (`iam.user_facility_access`), each with its own level at each facility.
+- **Three access levels:** `SUPER_ADMIN` (platform-wide), `ADMIN` and `VIEWER` (assigned facilities only, read-only for VIEWER and enforced in the backend). Energy auditing and TV displays are extensions on these levels, not separate roles. The full matrix and enforcement design are in [access-control.md](access-control.md).
 - Platform-operator access uses a separate database role and is written to the audit log.
 
 ## 10. Cross-cutting concerns
@@ -350,8 +351,8 @@ Details are in [database-design §4](database-design.md#4-multi-tenancy-and-isol
 | Security | No secrets in the repository (public repo). Configuration comes from environment variables, with `.env.example` committed and `.env` ignored. HTTPS only. Rate-limit authentication endpoints. RBAC permissions are checked in guards. |
 | Observability | Structured JSON logs (pino) carrying request ID, tenant ID and user ID. Health and readiness endpoints (`@nestjs/terminus`). Data-entry history (and, later, import batches and job runs) is visible in the admin UI. |
 | Activity log | An append-only `activity_log` table (who changed what configuration, and when). It is distinct from the *energy audit* domain. |
-| Time | UTC in storage. Each factory has an IANA time zone. Reporting periods ("day", "month") are evaluated in factory local time. Demo data keeps its source dates (July 2017 – June 2018). |
-| Units & currency | Units come from the catalogue with conversion factors. Currency is set per tenant or factory. Prices are effective-dated and labelled *illustrative* when they are not actual purchase prices. |
+| Time | UTC in storage. Each facility has an IANA time zone. Reporting periods ("day", "month") are evaluated in facility local time. Demo data keeps its source dates (July 2017 – June 2018). |
+| Units & currency | Units come from the catalogue with conversion factors. Currency is set per tenant or facility. Prices are effective-dated and labelled *illustrative* when they are not actual purchase prices. |
 | Internationalisation | English first. Template names are stored with translation keys, so localised names can be added later. |
 | Testing | Unit tests for domain rules (KPI engine, cumulative derivation, unit conversion). Tenant-isolation integration tests against a real PostgreSQL in Docker. Contract tests check OpenAPI drift. |
 
@@ -377,7 +378,7 @@ Details are in [database-design §4](database-design.md#4-multi-tenancy-and-isol
 
 1. **Keep the demo live.** The mock data mode remains the default for the GitHub Pages build at every step.
 2. **Restructure before adding.** Moving to Nx happens in its own change, with no behaviour changes. Verify with the existing 13 unit tests, the production build and the Pages deploy.
-3. **Generalise the frontend against mocks first.** Introduce generic contract types (factory structure, metric, KPI definition, measurement series) in `libs/shared/contracts`. An adapter maps the existing NCSC `PlantDay` mock into that generic shape, and pages are refactored one at a time. Adding a **textile demo configuration** (clearly labelled synthetic data) proves the UI has no cement assumptions *before* any backend exists.
+3. **Generalise the frontend against mocks first.** Introduce generic contract types (facility structure, metric, KPI definition, measurement series) in `libs/shared/contracts`. An adapter maps the existing NCSC `PlantDay` mock into that generic shape, and pages are refactored one at a time. Adding a **textile demo configuration** (clearly labelled synthetic data) proves the UI has no cement assumptions *before* any backend exists.
 4. **Backend replaces mocks module by module.** For each abstract service, add an `Http*` implementation and switch it via `dataMode`. The mock implementations remain for the demo and for tests.
 5. **Reuse the NCSC data as seed data.** The DPR extractor (`tools/extract_dpr.py`) output becomes seed data for the cement demo tenant, loaded by a script through the same `MeasurementEntryService` used for manual entry, so validation and derivation rules are exercised end to end.
 

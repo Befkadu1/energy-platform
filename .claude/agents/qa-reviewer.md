@@ -25,7 +25,7 @@ Review changes for:
 - API contract inconsistencies.
 - Security and input validation.
 - Authentication and authorization.
-- Tenant and factory data isolation.
+- Tenant and facility data isolation.
 - Database consistency.
 - Migration risks.
 - Missing or weak tests.
@@ -63,7 +63,7 @@ Pay particular attention to multi-tenancy.
 
 Check:
 - Can one tenant access another tenant's data?
-- Can a user access an unauthorized factory?
+- Can a user access a facility outside their assigned access rows?
 - Are role restrictions enforced on the backend?
 - Are client-supplied tenant identifiers verified?
 - Are sensitive values exposed in logs or responses?

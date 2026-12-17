@@ -31,14 +31,14 @@ flowchart LR
 | # | Task | Notes |
 |---|---|---|
 | 0.1 | Adopt **Nx** and move the Angular app to `apps/web` | `@nx/angular` 24.x supports Angular 20–22, so **no Angular upgrade**. Keep the `@angular/build` application and unit-test builders so the build output and Vitest setup stay the same. Either run `nx init` and then move the project, or generate a fresh Nx workspace and move `src/` in. Choose with a short spike. Update `deploy.yml` (output path `dist/apps/web/browser`). |
-| 0.2 | Create `libs/shared/contracts` | Generic types: `FactoryStructure`, `ProcessNode`, `MetricDefinition`, `KpiDefinition`, `KpiValue`, `MeasurementSeries`, `Provenance`. These become the API contract in Stage 1. |
+| 0.2 | Create `libs/shared/contracts` | Generic types: `FacilityStructure`, `ProcessNode`, `MetricDefinition`, `KpiDefinition`, `KpiValue`, `MeasurementSeries`, `Provenance`. These become the API contract in Stage 1. |
 | 0.3 | Extract `libs/ui` | Move the already generic components (`app-chart`, chart options, KPI card, chart card, status chip, target meter, segmented bar). |
 | 0.4 | Mock adapter | Map the NCSC `PlantDay` mock into the generic contracts (cement wording moves into the cement configuration) |
 | 0.5 | Refactor pages to be configuration-driven | Dashboard, Production, TV and Energy pages render KPI cards from KPI definitions and production metrics per process/product. Remove the ≈ 18 hard-coded cement labels (gap G10). |
 | 0.6 | **Textile demo configuration** | Spinning, Weaving/Knitting, Dyeing, Printing, Finishing, Packaging. Electricity, natural gas and steam (internal). Output in kg/m. Synthetic data labelled *simulated demonstration data*. Add a second demo tenant to the facility selector. |
 | 0.7 | Architecture lint rules | Nx tags + `@nx/enforce-module-boundaries`. Add a check that fails on industry names (`cement`, `clinker`, `kiln`, `textile`, …) in `libs/ui` and generic page code. |
 
-**Exit criteria:** NCSC demo pages are unchanged visually and numerically. Switching to the textile demo factory changes processes, KPIs, units and charts with **no industry-specific code**. The existing tests pass, new tests cover the adapter, the production build passes and GitHub Pages deploys from the Nx layout.
+**Exit criteria:** NCSC demo pages are unchanged visually and numerically. Switching to the textile demo facility changes processes, KPIs, units and charts with **no industry-specific code**. The existing tests pass, new tests cover the adapter, the production build passes and GitHub Pages deploys from the Nx layout.
 
 **Dependencies introduced:** `nx`, `@nx/angular`, `@nx/js`, `@nx/eslint` (+ `eslint`, `@angular-eslint`). The project has no linter today, and one is needed for module-boundary rules.
 
@@ -50,15 +50,15 @@ flowchart LR
 - Decide **AD-11** (data access) and **AD-12** (authentication), and record both as ADRs.
 - `libs/infrastructure/database`: connection pool, the tenant-scoped transaction helper (`SET LOCAL app.tenant_id`) and the migration runner.
 - `DomainEventPublisher` and `TaskDispatcher` ports with **in-process implementations** (a few lines each, no library), so business logic never depends on a broker ([ADR-0001](decisions/ADR-0001-mvp-background-processing.md)).
-- Schemas `iam` and `org`: tenants, factories, users, memberships (with role code and factory scope) and invitations. **RLS from the first migration** (tenant, plus factory scope).
-- `identity` module: login, refresh, logout, company switch, and RBAC with the **three MVP roles** `COMPANY_ADMIN`, `DISPLAY_VIEWER` and `ENERGY_AUDITOR` ([access-control](access-control.md)). Default-deny permission guards, per-request membership lookup, read-only transactions for displays, and an access-control test suite covering the matrix.
-- User management for `COMPANY_ADMIN` (invite and remove users, assign and revoke auditors with factory scope and end date) and dedicated display accounts for TVs.
-- `organization` module: tenant and factory CRUD (admin UI in `apps/web`).
+- Schemas `iam` and `org`: tenants, facilities, users, user facility access rows (level and scope per facility) and invitations. **RLS from the first migration** (tenant, plus facility scope).
+- `identity` module: login, refresh, logout, company switch, and RBAC with the **three access levels** `SUPER_ADMIN`, `ADMIN` and `VIEWER` ([access-control](access-control.md)). Default-deny permission guards, per-request access lookup, read-only transactions for displays, and an access-control test suite covering the matrix.
+- User management for `ADMIN` within assigned facilities (grant and revoke `ADMIN` and `VIEWER` access), SUPER_ADMIN tooling for tenants, companies and platform settings, and dedicated `VIEWER` display accounts for TVs. The auditor permission bundle and access expiry are future work (access-control §7, §9.2).
+- `organization` module: tenant and facility CRUD (admin UI in `apps/web`).
 - Angular: auth flow, HTTP interceptor, `dataMode: 'mock' | 'api'` switch, `HttpTenantService`.
 - Docker Compose: `postgres`, `api`, `web` (nginx serving the built app), `migrate`. **No Redis or worker.** `.env.example` only, with no secrets in the repository.
 - CI: lint, unit tests, API integration tests against PostgreSQL in a service container, the **tenant-isolation test suite**, and an OpenAPI drift check.
 
-**Exit criteria:** two seeded tenants. Users only see their own tenant's factories, and the isolation tests prove it at both API and SQL level. `docker compose up` gives a working login.
+**Exit criteria:** two seeded tenants. Users only see their own tenant's facilities, and the isolation tests prove it at both API and SQL level. `docker compose up` gives a working login.
 
 **Dependencies introduced:** `@nx/nest`, `@nx/node`, `@nestjs/core|common|platform-express|config|swagger|jwt|terminus`, `class-validator`, `class-transformer`, `argon2`, `nestjs-pino` / `pino`, the PostgreSQL driver `pg`, the AD-11 choice (recommended `drizzle-orm` + `drizzle-kit`), and `openapi-typescript` (client types). Infrastructure: **PostgreSQL**, **Docker Compose**.
 
@@ -70,10 +70,10 @@ flowchart LR
 - Seeds: **cement** and **textile** industry templates, universal KPIs, and industry KPIs.
 - `processes` and `equipment` modules: instantiate from a template, customise (rename, duplicate, add custom, archive), with a hierarchical process tree.
 - Measurement point management (meters/tags) with assignment history.
-- Admin UI: a factory setup wizard (choose industry template → review proposed processes → add equipment and points).
-- `GET /factories/{id}/structure` replaces the static `IndustryProfile` in the web app.
+- Admin UI: a facility setup wizard (choose industry template → review proposed processes → add equipment and points).
+- `GET /facilities/{id}/structure` replaces the static `IndustryProfile` in the web app.
 
-**Exit criteria:** a cement factory and a textile factory can be configured entirely through the UI. The Process Monitoring page renders both from API data.
+**Exit criteria:** a cement facility and a textile facility can be configured entirely through the UI. The Process Monitoring page renders both from API data.
 
 **Dependencies introduced:** none beyond Stage 1 (JSON-schema validation for KPI formulas, e.g. `ajv`, if not covered by DTO validation).
 
@@ -82,7 +82,7 @@ flowchart LR
 **Goal:** correct measurements in, with provenance. This uses **manual entry and synchronous processing only.**
 
 - `energy` schema: `measurement`, `measurement_revision` and `carrier_property` (NCV, prices with `is_illustrative`).
-- **Manual data entry** in Angular (`COMPANY_ADMIN`): pick a factory → process/equipment → measurement point, then enter a value and date/time in the point's unit (or a convertible unit). Show the last value and the expected range inline.
+- **Manual data entry** in Angular (`ADMIN`): pick a facility → process/equipment → measurement point, then enter a value and date/time in the point's unit (or a convertible unit). Show the last value and the expected range inline.
 - `MeasurementEntryService` (synchronous, one transaction): validate (point active, range, duplicates, future dates, time zone) → convert units → insert → derive interval consumption for cumulative meters (rollover, reset and meter-replacement rules) → publish `MeasurementRecorded` in-process.
 - Corrections and back-dated entries: edit with a revision history, and re-derive the next interval.
 - Energy conversion via carrier properties, plus the site-boundary rule (internal carriers such as steam are excluded from site totals).
@@ -90,7 +90,7 @@ flowchart LR
 - Energy consumption page on API data: catalogue, metered and not-metered status, illustrative costs.
 - TimescaleDB is **not** needed at this volume. Revisit when automatic interval data is planned.
 
-**Exit criteria:** a `COMPANY_ADMIN` can record a day's readings for a cement and a textile demo factory in a few minutes. Totals, derived consumption and conversions match a reference spreadsheet. The NCSC demo data, loaded by a seed script through `MeasurementEntryService`, reproduces the prototype's totals (≈ 1.08 Mt cement, ≈ 965 kt clinker).
+**Exit criteria:** an `ADMIN` can record a day's readings for a cement and a textile demo facility in a few minutes. Totals, derived consumption and conversions match a reference spreadsheet. The NCSC demo data, loaded by a seed script through `MeasurementEntryService`, reproduces the prototype's totals (≈ 1.08 Mt cement, ≈ 965 kt clinker).
 
 **Dependencies introduced:** none. No Redis, BullMQ, broker or file-parsing libraries.
 
@@ -107,7 +107,7 @@ flowchart LR
 - Reporting: on-demand monthly energy report (CSV/Excel/PDF) generated within the request. *Scheduled* report delivery is deferred: it's an ADR-0001 trigger for a job queue.
 - Energy auditing module on the backend (audits, findings with KPI evidence, recommendations and actions), replacing `MockAuditService`.
 
-**Exit criteria:** the same dashboard components serve cement and textile factories with different KPIs, units and layouts. KPI values match hand calculations in a reference spreadsheet.
+**Exit criteria:** the same dashboard components serve cement and textile facilities with different KPIs, units and layouts. KPI values match hand calculations in a reference spreadsheet.
 
 **Dependencies introduced:** a PDF rendering approach (decide then: server-side HTML-to-PDF vs a PDF library). No new infrastructure.
 
@@ -162,7 +162,7 @@ Versions current at the time of writing (December 2026): `nx` / `@nx/angular` / 
 | Hidden cement assumptions survive into the backend | Milestone 0 textile demo, a lint rule against industry terms in generic code, and KPI definitions as data |
 | Tenant data leak | RLS + composite FKs + isolation test suite in CI from Stage 1 |
 | KPI formula language grows into a programming language | Keep a closed, whitelisted node set. Add node types only with tests and a clear use case. |
-| Time-zone and day-boundary errors in reports | Factory time zone is mandatory. Roll-ups are tested for DST and non-whole-hour offsets. |
+| Time-zone and day-boundary errors in reports | Facility time zone is mandatory. Roll-ups are tested for DST and non-whole-hour offsets. |
 | TimescaleDB unavailable on the chosen host | Not needed for the MVP. The decision is deferred until interval data is planned, and the schema works on plain PostgreSQL. |
 | Demo data mistaken for real data | `source_type` and `is_illustrative` flags are mandatory, and the UI labels them consistently (carried over from the prototype) |
 | Open: AD-11 data access library, AD-12 auth provider, PDF approach | Decide at the start of the relevant stage and record an ADR in `docs/architecture/decisions/` |

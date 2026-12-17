@@ -1,252 +1,347 @@
-# User roles and access control
+# Access control and organisation model
 
 | | |
 |---|---|
-| **Status** | Accepted for MVP |
+| **Status** | Accepted for MVP ([ADR-0002](decisions/ADR-0002-access-levels-and-organisation-model.md)) |
 | **Date** | 2026-12-16 |
-| **Related** | [Architecture overview](architecture-overview.md) · [Domain model](domain-model.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) |
+| **Related** | [Architecture overview](architecture-overview.md) · [Domain model](domain-model.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) · [Requirements](requirements/database-and-access-requirements.md) |
 
 ## 1. Summary
 
-The MVP has **exactly three application roles**:
+The platform has **exactly three primary access levels**. They are the only roles in the system.
 
-| Role | Who | In one sentence |
+| Level | Scope | In one sentence |
 |---|---|---|
-| `COMPANY_ADMIN` | An administrator inside a customer company | Runs their company's data: factories, plant structure, measurements, production and users. |
-| `DISPLAY_VIEWER` | A read-only account for factory TVs and monitoring screens | Looks at dashboards and KPIs and can never change anything. |
-| `ENERGY_AUDITOR` | A technical expert, often external, who performs energy audits | Reads the data of **explicitly assigned** companies and factories, and authors and publishes audits and recommendations. |
+| `SUPER_ADMIN` | Platform (all tenants, companies and facilities) | Runs the platform: tenants, companies, facilities, users, industry templates and platform settings. |
+| `ADMIN` | Assigned facilities only | Runs the operational data of the facilities they are assigned to: updates and deactivates facilities, processes, equipment, measurements, production, targets and users at those facilities. |
+| `VIEWER` | Assigned facilities only | Reads dashboards, analytics, process monitoring, reports, KPIs and alerts. Can never change anything. |
 
-There are no other roles, no role hierarchy and no `SUPER_ADMIN`. **`ENERGY_AUDITOR` is not an administrator.** It has no user management, no configuration rights and no write access to measurements, and it sees nothing it has not been assigned to.
+Specialised responsibilities such as **energy auditing** or **factory TV displays** are **not** levels. They are extensions built on `VIEWER` (see §7). Only one primary role system exists.
 
-## 2. Core concepts
+## 2. Organisation hierarchy
 
-```mermaid
-flowchart LR
-    U["User<br/>(global identity: one login)"]
-    M1["Membership<br/>company A · COMPANY_ADMIN<br/>scope: all factories"]
-    M2["Membership<br/>company B · ENERGY_AUDITOR<br/>scope: factory B-1 only<br/>valid until 2027-06-30"]
-    M3["Membership<br/>company C · ENERGY_AUDITOR<br/>scope: all factories"]
-    PERM["ROLE_PERMISSIONS<br/>(one central definition in code)"]
-
-    U --> M1
-    U --> M2
-    U --> M3
-    M1 -. "role → permissions" .-> PERM
-    M2 -. "role → permissions" .-> PERM
-    M3 -. "role → permissions" .-> PERM
+```text
+TENANT → COMPANY → FACILITY → FACTORY_PROCESS → EQUIPMENT
 ```
 
-- **User:** a global identity (email and credentials). A user has **no rights by themselves**.
-- **Membership:** the *only* thing that grants access. It holds `(user, company, role, factory scope, valid_from, valid_until)`. A user has at most **one role per company**.
-- **Factory scope:** either *all factories of the company* or an explicit list. A `DISPLAY_VIEWER` is normally scoped to the factory where the screen hangs, and an `ENERGY_AUDITOR` to the factories in their engagement.
-- **Active company:** each request acts within exactly **one** company, chosen from the user's memberships (company switcher in the UI). There are no cross-company queries, so an auditor assigned to two companies cannot combine their data in one view.
-- **Permissions:** fine-grained capabilities (`measurement:write`, `audit:publish`, …) that the backend checks. **Code checks permissions, never role names.** Roles are just named permission sets, defined once.
-
-### Who grants access
-
-| Action | Who | Notes |
-|---|---|---|
-| Create a company and its first `COMPANY_ADMIN` | Platform team via operational tooling (CLI / seed script using the `app_platform` database role, logged) | **Not an application role in the MVP.** See §8 for future self-service onboarding. |
-| Add or remove users of the company (`COMPANY_ADMIN`, `DISPLAY_VIEWER`) | `COMPANY_ADMIN` | Cannot remove or demote the last `COMPANY_ADMIN` |
-| Assign an `ENERGY_AUDITOR` to the company and its factories | `COMPANY_ADMIN` (invites the auditor by email and chooses factories and an optional end date) | The **company consents** to every auditor who can see its data. It can be revoked at any time and takes effect on the next request. |
-| Manage global catalogue (industry templates, units, carriers) | Platform team via seeds and migrations | Not exposed in the app in the MVP |
-
-## 3. Role definitions
-
-### 3.1 `COMPANY_ADMIN`
-
-**Scope:** their own company, all factories.
-
-- Manage company and factory information (names, time zone, currency, industry template).
-- Manage processes, equipment and measurement points, and KPI targets.
-- Enter and correct energy measurements. Manage production information and plans.
-- View dashboards, analytics and reports, and export data.
-- Manage users belonging to the company and assign or revoke energy auditors.
-- Read **published** audit reports for the company, and update the *implementation status* of recommendations (Pending / In Progress / Completed).
-- Manage display accounts and devices for the company's screens.
-
-**Cannot:** access any other company. Author, edit or publish audit reports. Read auditors' unpublished drafts.
-
-### 3.2 `DISPLAY_VIEWER`
-
-**Scope:** usually one factory (or a few), set on the membership.
-
-- View dashboards, process monitoring and the Factory TV display.
-- View energy-consumption and production KPIs.
-- View relevant alerts and notifications (alerts are not yet in the MVP, so the permission is defined ahead of the feature).
-
-**Cannot:** modify anything, manage users, open administration or configuration screens, read audit reports, or export raw measurement data. Read-only status is **enforced by the backend** (§5), not by hidden buttons.
-
-### 3.3 `ENERGY_AUDITOR`
-
-**Scope:** only the companies and factories they are explicitly assigned to, optionally time-limited.
-
-- View energy measurements and production data (read-only) for assigned factories.
-- Analyse consumption and efficiency: dashboards, KPIs, comparisons and exports.
-- Perform energy audits: create audits, record findings with data evidence, and write recommendations with estimated savings.
-- Create and **publish** audit reports.
-- Record verified savings on recommendations after implementation (optional, if the engagement includes verification).
-
-**Cannot:** change measurements, production data or plant configuration (auditor independence: the auditor analyses data and does not alter it). Manage users. See unassigned factories or companies. Edit a report once published (§6).
-
-## 4. Access-control matrix
-
-Legend: ✅ allowed · 👁 read-only · ❌ denied. "Assigned" means within the membership's factory scope.
-
-| Capability | Permission | COMPANY_ADMIN | DISPLAY_VIEWER | ENERGY_AUDITOR |
-|---|---|:---:|:---:|:---:|
-| **Scope** | (membership) | Own company, all factories | Assigned factories | Assigned companies and factories only |
-| View company and factory information | `company:read` | ✅ | 👁 name and logo only (for display headers) | 👁 assigned |
-| Edit company and factory information | `company:manage` | ✅ | ❌ | ❌ |
-| View processes, equipment and measurement points | `plant:read` | ✅ | 👁 as rendered on dashboards | 👁 assigned |
-| Create, edit and archive processes, equipment and points | `plant:manage` | ✅ | ❌ | ❌ |
-| View dashboards, process monitoring and the TV display | `dashboard:read` | ✅ | ✅ assigned | ✅ assigned |
-| View energy and production KPIs | `dashboard:read` | ✅ | ✅ assigned | ✅ assigned |
-| View alerts and notifications *(future feature)* | `alert:read` | ✅ | ✅ assigned | ✅ assigned |
-| View measurement history (tables) | `measurement:read` | ✅ | ❌ | 👁 assigned |
-| Enter and correct energy measurements | `measurement:write` | ✅ | ❌ | ❌ |
-| View production data | `production:read` | ✅ | ❌ (KPIs only, via dashboards) | 👁 assigned |
-| Enter and edit production data and plans | `production:write` | ✅ | ❌ | ❌ |
-| Set KPI targets | `kpi:manage` | ✅ | ❌ | ❌ |
-| Analytics, reports and data export | `report:read` | ✅ | ❌ | ✅ assigned |
-| Read **published** audit reports and recommendations | `audit:read` | ✅ | ❌ | ✅ assigned |
-| Create and edit audits, findings and recommendations (drafts) | `audit:write` | ❌ | ❌ | ✅ own drafts, assigned factories |
-| Publish an audit report | `audit:publish` | ❌ | ❌ | ✅ own audits |
-| Update recommendation implementation status | `recommendation:status` | ✅ | ❌ | ❌ |
-| Record verified savings | `recommendation:verify` | ❌ | ❌ | ✅ own audits |
-| Manage company users (admin and display accounts) | `user:manage` | ✅ own company | ❌ | ❌ |
-| Assign and revoke energy auditors | `auditor:assign` | ✅ own company | ❌ | ❌ |
-| Manage display accounts and devices | `display:manage` | ✅ own company | ❌ | ❌ |
-| Access another company | (membership) | ❌ | ❌ | Only with an explicit assignment |
-
-Beyond the permission check, some actions need an **ownership rule** in the application service:
-
-| Rule | Applies to |
+| Entity | Meaning |
 |---|---|
-| Only the audit's author (or a co-auditor added to that audit) can edit it, and only while it is `DRAFT` | `audit:write`, `audit:publish`, `recommendation:verify` |
-| Drafts are visible only to the audit's auditors. Published reports are visible to `COMPANY_ADMIN`s and auditors assigned to the factory. | `audit:read` |
-| The last `COMPANY_ADMIN` of a company cannot be removed or demoted | `user:manage` |
-| Expired auditor assignments (`valid_until` in the past) grant nothing | all |
+| `TENANT` | Customer account and the primary data-isolation boundary. |
+| `COMPANY` | Legal or business organisation of a tenant. A tenant may own several companies. |
+| `FACILITY` | Any physical or operational location of a company. A company may have many facilities. |
+| `FACTORY_PROCESS` | An operational process at a facility. |
+| `EQUIPMENT` | A physical asset belonging to a process. Its identity is permanent (see [database-design](database-design.md)). |
+
+`facility.facility_type` is one of `FACTORY`, `SERVICE_CENTRE`, `WAREHOUSE`, `OFFICE`, `OTHER`.
+
+**Only facilities of type `FACTORY` are treated as factories** in factory-specific UI and business logic (for example the production analytics for a cement kiln). Other types use the generic facility views. Do not assume that every facility is a factory.
+
+Access is granted **per facility**, so the hierarchy determines the tenant and company of every access check: `facility → company → tenant`.
+
+## 3. Access assignment: `iam.user_facility_access`
+
+Every grant of access is a row in this table. A user has **no rights without a row**. The table replaces the earlier `membership` design. It is named `USER_FACILITY_ACCESS` because the access unit is the facility.
+
+### 3.1 Schema
+
+```sql
+CREATE TABLE iam.user_facility_access (
+  id              uuid PRIMARY KEY,
+  user_id         uuid NOT NULL REFERENCES iam.app_user (id),
+  facility_id     uuid REFERENCES org.facility (id),            -- NULL only for PLATFORM scope
+  access_level    text NOT NULL CHECK (access_level IN ('SUPER_ADMIN','ADMIN','VIEWER')),
+  scope           text NOT NULL CHECK (scope IN ('PLATFORM','FACILITY')),
+  status          text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  created_by      uuid NOT NULL REFERENCES iam.app_user (id),
+  deactivated_at  timestamptz,                                  -- added: history of revocations
+  deactivated_by  uuid REFERENCES iam.app_user (id),           -- added: history of revocations
+
+  -- Rules 1–4: scope and level must match
+  CONSTRAINT scope_matches_level CHECK (
+       (scope = 'PLATFORM' AND access_level = 'SUPER_ADMIN' AND facility_id IS NULL)
+    OR (scope = 'FACILITY' AND access_level IN ('ADMIN','VIEWER') AND facility_id IS NOT NULL)
+  ),
+  -- Rule 10: an inactive row keeps its history; an active row has no deactivation data
+  CONSTRAINT deactivation_consistent CHECK ((status = 'ACTIVE') = (deactivated_at IS NULL)),
+  -- Nobody can grant access to themselves (no self-promotion)
+  CONSTRAINT no_self_grant CHECK (created_by <> user_id)
+);
+
+-- Rule 7: one active grant per user and facility
+CREATE UNIQUE INDEX uq_active_facility_grant
+  ON iam.user_facility_access (user_id, facility_id)
+  WHERE scope = 'FACILITY' AND status = 'ACTIVE';
+
+-- One active platform-wide grant per user
+CREATE UNIQUE INDEX uq_active_platform_grant
+  ON iam.user_facility_access (user_id)
+  WHERE scope = 'PLATFORM' AND status = 'ACTIVE';
+
+-- Per-request lookups
+CREATE INDEX ix_access_user_active     ON iam.user_facility_access (user_id)     WHERE status = 'ACTIVE';
+CREATE INDEX ix_access_facility_active ON iam.user_facility_access (facility_id) WHERE status = 'ACTIVE';
+
+-- Rule 10: history is never deleted by the application
+REVOKE DELETE ON iam.user_facility_access FROM app_runtime;
+```
+
+`deactivated_at` and `deactivated_by` are additions to the suggested structure. They record who revoked access and when, without deleting the row.
+
+### 3.2 Scope rules
+
+| Rule | Where it is enforced |
+|---|---|
+| 1. FACILITY scope needs a `facility_id` | DB `scope_matches_level` |
+| 2. PLATFORM SUPER_ADMIN has `facility_id = NULL` | DB `scope_matches_level` |
+| 3. SUPER_ADMIN is valid only with PLATFORM scope | DB `scope_matches_level` |
+| 4. ADMIN and VIEWER use FACILITY scope | DB `scope_matches_level` |
+| 5. Different levels at different facilities | Table design (one row per user and facility) |
+| 6. ADMIN at one facility, VIEWER at another | Table design; tested in §11 |
+| 7. No duplicate active assignment | DB partial unique index `uq_active_facility_grant` (and `uq_active_platform_grant`) |
+| 8. No granting above own authority | Service: grantor's level at that facility (or platform) must be at least the level granted (§6) |
+| 9. Only SUPER_ADMIN grants or revokes SUPER_ADMIN | Service check, plus a test. A DB trigger is an option if a second write path appears. |
+| 10. Deactivation keeps history | Status change only; `REVOKE DELETE` from the runtime role |
+
+A PLATFORM-scoped SUPER_ADMIN needs **no** row per facility. The single active PLATFORM row grants access to everything.
+
+### 3.3 Partial unique indexes
+
+PostgreSQL partial unique indexes enforce "one active assignment" while keeping inactive history rows. A user may be revoked and re-granted at the same facility: the old row stays `INACTIVE`, and a new `ACTIVE` row is inserted.
+
+## 4. Permissions per level
+
+Legend: ✅ allowed · 👁 read-only · ❌ denied. "Assigned" means within the user's active facility rows. Platform rows (SUPER_ADMIN) apply everywhere.
+
+| Capability | Permission | SUPER_ADMIN | ADMIN | VIEWER |
+|---|---|:---:|:---:|:---:|
+| **Scope** | (access row) | All tenants and facilities | Assigned facilities | Assigned facilities |
+| Create, update, deactivate tenants | `tenant:manage` | ✅ | ❌ | ❌ |
+| Create, update, deactivate companies | `company:manage` | ✅ | ❌ | ❌ |
+| View companies | `company:read` | ✅ | 👁 companies of assigned facilities | 👁 same |
+| Create a facility | `facility:create` | ✅ any company | ❌ | ❌ |
+| Update or deactivate a facility | `facility:manage` | ✅ | ✅ assigned | ❌ |
+| View facilities | `facility:read` | ✅ | ✅ assigned | 👁 assigned |
+| Create, edit, retire processes and equipment | `plant:manage` | ✅ | ✅ assigned | ❌ |
+| View processes, equipment, measurement points | `plant:read` | ✅ | ✅ assigned | 👁 assigned |
+| Enter and correct energy measurements | `measurement:write` | ✅ | ✅ assigned | ❌ |
+| View measurements and monitoring data | `measurement:read` | ✅ | ✅ assigned | 👁 assigned |
+| Enter and edit production records, products, plans | `production:write` | ✅ | ✅ assigned | ❌ |
+| View production data | `production:read` | ✅ | ✅ assigned | 👁 assigned |
+| Set KPI targets and permitted KPI settings | `kpi:manage` | ✅ | ✅ assigned | ❌ |
+| View dashboards, KPIs, process monitoring | `dashboard:read` | ✅ | ✅ assigned | ✅ assigned |
+| View reports, analytics and alerts | `report:read` | ✅ | ✅ assigned | ✅ assigned |
+| Export data | `report:export` | ✅ | ✅ assigned | ❌ *(default; see §9)* |
+| Create or change users at assigned facilities | `user:manage` | ✅ | ✅ VIEWER and ADMIN rows, own facilities only | ❌ |
+| Grant or revoke SUPER_ADMIN | `platform:admin` | ✅ | ❌ | ❌ |
+| Platform and security settings | `platform:manage` | ✅ | ❌ | ❌ |
+| Industry templates and global catalogue | `template:manage` | ✅ | ❌ | ❌ |
+| Read industry templates and catalogue | `template:read` | ✅ | ✅ | ✅ |
+| View the activity log | `audit-log:read` | ✅ all | ✅ own facilities | ❌ |
+
+The matrix is a *default*. Permissions are defined centrally in code (§8), so the mapping can change without changing the enforcement logic.
 
 ## 5. Enforcement in the backend
 
-Every protected operation is authorised by the **backend**. The frontend only hides what the user cannot use, for convenience.
+The frontend hides controls for convenience only. **The backend is the only authority.** The frontend's role, tenant ID and facility ID are never trusted.
 
 ```mermaid
 flowchart LR
-    REQ["HTTP request"] --> A["1 · AuthGuard<br/>verify access token → user"]
-    A --> T["2 · TenantContextGuard<br/>load active membership for the selected company<br/>→ role, factory scope, validity"]
-    T --> P["3 · PermissionGuard<br/>@RequirePermission(…) on the route<br/>default deny"]
-    P --> S["4 · Application service<br/>factory-scope + ownership rules"]
-    S --> DB["5 · PostgreSQL<br/>RLS: tenant (and factory scope)<br/>read-only transaction for DISPLAY_VIEWER"]
+    REQ["HTTP request"] --> A["1 · AuthGuard<br/>verify token → user_id"]
+    A --> C["2 · AccessContextResolver<br/>load ACTIVE iam.user_facility_access rows<br/>→ platform flag, facility → level map"]
+    C --> P["3 · PermissionGuard<br/>@RequirePermission(…) · default deny"]
+    P --> R["4 · Resource resolution<br/>target facility from the database,<br/>not from the request body"]
+    R --> S["5 · Application service<br/>grant-ceiling and ownership rules"]
+    S --> DB["6 · PostgreSQL RLS<br/>facility scope · READ ONLY for VIEWER"]
     A -- "invalid / expired" --> X401["401"]
-    T -- "no active membership" --> X403a["403"]
-    P -- "permission missing" --> X403b["403"]
-    S -- "factory not in scope / not owner" --> X404["404 (don't reveal existence)"]
+    P -- "permission missing" --> X403["403"]
+    R -- "facility not in scope" --> X404["404 (existence not revealed)"]
 ```
 
-1. **Default deny.** A global guard rejects any route without a `@RequirePermission(...)` decorator or an explicit `@Public()` marker. A CI test lists all routes and fails if one is unannotated.
-2. **Roles are looked up per request, not trusted from the token.** The access token carries the user ID and session ID. The membership (role, scope, validity) is loaded per request, with a short cache. **Revoking an auditor or changing a role takes effect immediately**, not when a token expires.
-3. **Tenant isolation:** the membership determines `tenant_id`, and RLS enforces it in the database ([database-design §4](database-design.md#4-multi-tenancy-and-isolation)). A `COMPANY_ADMIN` of company A has no membership in company B, so every query for B returns nothing.
-4. **Factory scope:** repositories filter by the membership's factory list. As defence in depth, the transaction also sets `app.factory_ids`, and RLS policies on factory-owned tables check `factory_id = ANY(...)`. This makes the "auditors only see assigned factories" rule a database guarantee, not just application code.
-5. **Read-only displays, three times over:** (a) `DISPLAY_VIEWER` has only read permissions; (b) the PermissionGuard rejects any non-`GET` request for this role regardless of permissions; (c) the request transaction is opened with `SET TRANSACTION READ ONLY`, so even a bug cannot write.
-6. **Out-of-scope resources return 404**, not 403, so IDs of other companies' or factories' data are not confirmed to exist.
-7. **Tested:** an access-control test suite runs every endpoint as each role, plus an out-of-scope auditor and a user of another company, and asserts the matrix above. This runs in CI next to the tenant-isolation tests.
+1. **Identity from the token only.** The access token carries the user ID. No tenant ID or role is read from the request.
+2. **Access resolved per request.** `AccessContextResolver` loads the user's ACTIVE rows: one platform flag, or a map of `facility_id → access_level`. A short cache is invalidated when any grant changes, so **revocation takes effect on the next request**.
+3. **Default deny.** Every route needs `@RequirePermission(...)` or an explicit `@Public()`. A CI test fails on any unannotated route.
+4. **The target facility comes from the database.** For `/processes/{id}`, the backend loads the process and reads its `facility_id`. For a create request that names a facility, the backend checks the facility exists and that the user has the required level **at that facility**. A `tenant_id` in the body is rejected or ignored.
+5. **Level checked at the resource's facility.** A VIEWER on facility A and an ADMIN on facility B have different permissions in each. The permission is checked against the level at the resource's facility, not against a global role.
+6. **Out of scope returns 404,** not 403. IDs of data the user cannot see are not confirmed to exist.
+7. **Database backstop (RLS).** The transaction sets per-request settings from the resolved context:
 
-### Sensitive operations (always logged in `ops.activity_log`)
+```sql
+-- Helper functions (read the per-transaction settings set by the backend)
+CREATE FUNCTION iam.app_is_platform_admin() RETURNS boolean
+  LANGUAGE sql STABLE AS $$ SELECT coalesce(current_setting('app.is_platform_admin', true), 'false') = 'true' $$;
+CREATE FUNCTION iam.app_read_facility_ids() RETURNS uuid[]     -- ADMIN + VIEWER facilities
+  LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('app.read_facility_ids', true), '')::uuid[], '{}') $$;
+CREATE FUNCTION iam.app_write_facility_ids() RETURNS uuid[]    -- ADMIN facilities only
+  LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('app.write_facility_ids', true), '')::uuid[], '{}') $$;
 
-Role changes, user invitations and removals, auditor assignment and revocation, display device pairing and revocation, measurement corrections, audit publication and withdrawal, KPI target changes, and any platform-tooling access (`app_platform`).
+-- Facility-owned tables (plant.process, plant.measurement_point, ...). These tables use ONLY the
+-- facility policies below, not a tenant policy: a facility belongs to exactly one tenant (composite FK),
+-- and the facility sets come from validated access rows, so facility scope implies tenant scope.
+-- Permissive policies are OR-ed, so a tenant policy on the same table would widen access.
+ALTER TABLE plant.process ENABLE ROW LEVEL SECURITY;
+ALTER TABLE plant.process FORCE ROW LEVEL SECURITY;
 
-## 6. Audit reports: authorship and publication
+-- Reads: platform admin, or any facility the user can read (ADMIN or VIEWER)
+CREATE POLICY facility_read ON plant.process FOR SELECT
+  USING (iam.app_is_platform_admin() OR facility_id = ANY (iam.app_read_facility_ids()));
 
-| Field | On | Purpose |
-|---|---|---|
-| `created_by` (author user ID) | audit, finding, recommendation | Who wrote it. Shown on the report. |
-| `publication_status` | audit report, recommendation | `DRAFT` → `PUBLISHED` → (`WITHDRAWN`) |
-| `published_by`, `published_at` | audit report | Who published it, and when |
-| `version`, `supersedes_id` | audit report | Corrections create a new version. A published version is immutable. |
-| `status` (implementation) | recommendation | `Pending` / `In Progress` / `Completed`, updated by `COMPANY_ADMIN` and kept separate from publication status |
-| `verified_by`, `verified_savings` | recommendation | Optional post-implementation verification by the auditor |
-
-The audit's *workflow* status (Planned / In progress / Completed, as in the prototype) is separate from the *report's publication* status. Recommendations are published together with their report and become visible to the company at that moment.
-
-## 7. Factory TV displays
-
-**MVP:** each screen uses a dedicated `DISPLAY_VIEWER` account scoped to its factory. **Never sign in on a TV with a `COMPANY_ADMIN` account.** TV credentials are created by the `COMPANY_ADMIN` and can be disabled at any time.
-
-**Recommended next step: device pairing with a revocable token.**
-
-```mermaid
-sequenceDiagram
-    participant TV as Factory TV (browser)
-    participant API as Backend
-    actor Admin as COMPANY_ADMIN (laptop/phone)
-
-    TV->>API: Request pairing (no credentials)
-    API-->>TV: Short-lived pairing code (e.g. 8 characters, valid ~10 min)
-    TV->>TV: Show the code on screen
-    Admin->>API: Enter code + choose factory, display name, dashboards
-    API->>API: Create display_device (DISPLAY_VIEWER permissions, factory scope)
-    API-->>TV: Device token (httpOnly cookie, long-lived, rotating)
-    TV->>API: GET dashboards (device token)
-    Admin->>API: Revoke device (any time)
-    API-->>TV: 401 → TV returns to pairing screen
+-- Writes: platform admin, or an ADMIN facility only. The write set is a subset of the read set,
+-- so the combined SELECT result of these two policies is the read set above.
+CREATE POLICY facility_write ON plant.process FOR ALL
+  USING      (iam.app_is_platform_admin() OR facility_id = ANY (iam.app_write_facility_ids()))
+  WITH CHECK (iam.app_is_platform_admin() OR facility_id = ANY (iam.app_write_facility_ids()));
 ```
 
-- The device token is bound to a `display_device` record (company, factory scope, name, created by, last seen, revoked at). Only its **hash** is stored.
-- It carries `DISPLAY_VIEWER` permissions only and **never a user's credentials**, so a stolen TV session cannot reach admin functions.
-- Admins can see all paired displays with "last seen" and revoke them individually. Revocation is immediate (checked per request).
+   Because `write_facility_ids` contains only ADMIN facilities, a VIEWER's write affects **zero rows** even if application code forgets the permission check. VIEWER requests also run in `SET TRANSACTION READ ONLY`, so the database rejects the write outright.
 
-## 8. Future extension without redesign
+8. **Tests.** The access-control suite runs each endpoint as every level, plus an unassigned user and a user of another tenant, and asserts the matrix in §4 (§9).
 
-- **New roles** (for example a data-entry-only role, or a read-only management role) are added by extending `ROLE_PERMISSIONS`. Guards and services do not change, because they check permissions, not roles.
-- **Central definition:** roles, permissions and the mapping live in one file, `libs/shared/contracts/src/access-control.ts`, shared by the API (guards) and the web app (hiding controls). The database stores only the role code on the membership (`CHECK (role IN ('COMPANY_ADMIN','DISPLAY_VIEWER','ENERGY_AUDITOR'))`). No role or permission tables are needed until roles become customer-configurable.
-- **Authentication can change independently.** Swapping built-in login for OIDC/SSO (AD-12) changes how a *user* is identified, not memberships, roles or permissions.
-- **Platform operations:** if self-service onboarding or an in-app operator console is needed later, add a separate `PLATFORM_OPERATOR` role for onboarding and catalogue management, with **no implicit access to company data**. It is distinct from `ENERGY_AUDITOR`, and is not a "super admin".
+### Sensitive operations (always logged to `ops.activity_log`)
+
+All grants and revocations of access, every change to a SUPER_ADMIN grant, tenant and company changes, facility creation and deactivation, measurement corrections, KPI target changes, template publication, and any use of the platform tooling role (`app_platform`).
+
+## 6. Grant rules
+
+### 6.1 Who may grant what
+
+| Grantor | May grant |
+|---|---|
+| SUPER_ADMIN | Any level, any scope. Only SUPER_ADMIN can grant SUPER_ADMIN. |
+| ADMIN | `ADMIN` or `VIEWER` at facilities where the grantor is an ADMIN. Never SUPER_ADMIN, and never at a facility where the grantor is only VIEWER. |
+| VIEWER | Nothing. |
+
+### 6.2 Common rules
+
+- **No self-grant or self-promotion.** The database rejects `created_by = user_id`. Nobody changes their own access row.
+- **Last SUPER_ADMIN is protected.** The last ACTIVE PLATFORM row cannot be deactivated. *(Default: yes; see §9.2, decision 6.)*
+- **Revocation is a status change.** The row becomes `INACTIVE` with `deactivated_at` and `deactivated_by`. Nothing is deleted.
+- **Every grant and revocation is logged** with the grantor, the target, the level and the facility.
+
+### 6.3 Creating facilities
+
+Only SUPER_ADMIN creates companies and facilities, in any tenant. An ADMIN cannot create a facility.
+
+1. SUPER_ADMIN creates the facility. No user gains access automatically.
+2. SUPER_ADMIN grants the first `ADMIN` row for the facility. An ADMIN can grant `ADMIN` or `VIEWER` only at facilities where they are already ADMIN (§6.1), so the first ADMIN of a new facility must come from SUPER_ADMIN.
+3. After that, the facility's ADMINs manage its users and access within the rules in §6.1.
+
+## 7. Specialised responsibilities (future extensions)
+
+These are **not implemented in the MVP**. They are documented so that the design does not need to change later.
+
+### 7.1 Energy auditor
+
+An auditor is a `VIEWER` assignment on each assigned facility, plus an **`AUDITOR` permission bundle** that adds the audit permissions (`audit:write`, `audit:publish`, `recommendation:verify`). Consequences:
+
+- The auditor keeps VIEWER's read-only access to measurements. The auditor analyses the data and does not change it, which preserves independence.
+- Access is limited to the assigned facilities, by the same row mechanism, so an auditor of two companies holds rows at both sets of facilities. A single request still resolves one tenant (§5, item 4).
+- Time-limited access (expiry) is **deferred**. There is no auditor role or temporary auditor access in the MVP, so no `valid_until` column is added now. It will be designed together with external auditor access.
+
+### 7.2 Factory TV display
+
+A TV is a read-only use case. It uses one of the following, both with VIEWER permissions only:
+
+- a **dedicated display account** with a VIEWER row on that screen's facility; or
+- a **device session** (pairing with a short code, then a revocable token). The token is stored as a hash, has no user credentials, and can be revoked at any time.
+
+A TV must **never** sign in with an ADMIN or SUPER_ADMIN account. The device-pairing mechanism is not built in the MVP.
+
+### 7.3 Other roles
+
+A new primary level would be a new architecture decision, not a new row type, because the MVP has exactly three levels. Any further specialised capability is added as a permission bundle that can be attached to an existing row.
+
+## 8. Central definition in code
 
 ```ts
 // libs/shared/contracts/src/access-control.ts (sketch)
-export const ROLES = ['COMPANY_ADMIN', 'DISPLAY_VIEWER', 'ENERGY_AUDITOR'] as const;
-export type Role = (typeof ROLES)[number];
+export const ACCESS_LEVELS = ['SUPER_ADMIN', 'ADMIN', 'VIEWER'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 export type Permission =
-  | 'company:read' | 'company:manage'
-  | 'plant:read' | 'plant:manage'
-  | 'dashboard:read' | 'alert:read'
+  | 'tenant:manage' | 'company:manage' | 'company:read'
+  | 'facility:create' | 'facility:manage' | 'facility:read'
+  | 'plant:manage' | 'plant:read'
   | 'measurement:read' | 'measurement:write'
   | 'production:read' | 'production:write'
-  | 'kpi:manage' | 'report:read'
-  | 'audit:read' | 'audit:write' | 'audit:publish'
-  | 'recommendation:status' | 'recommendation:verify'
-  | 'user:manage' | 'auditor:assign' | 'display:manage';
+  | 'kpi:manage' | 'dashboard:read' | 'report:read' | 'report:export'
+  | 'user:manage' | 'platform:admin' | 'platform:manage'
+  | 'template:read' | 'template:manage' | 'audit-log:read';
 
-export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  COMPANY_ADMIN: [
-    'company:read', 'company:manage', 'plant:read', 'plant:manage',
-    'dashboard:read', 'alert:read', 'measurement:read', 'measurement:write',
-    'production:read', 'production:write', 'kpi:manage', 'report:read',
-    'audit:read', 'recommendation:status', 'user:manage', 'auditor:assign', 'display:manage',
+export const LEVEL_PERMISSIONS: Record<AccessLevel, readonly Permission[]> = {
+  SUPER_ADMIN: [/* every permission */],
+  ADMIN: [
+    'company:read', 'facility:manage', 'facility:read',
+    'plant:manage', 'plant:read', 'measurement:read', 'measurement:write',
+    'production:read', 'production:write', 'kpi:manage', 'dashboard:read',
+    'report:read', 'report:export', 'user:manage', 'template:read', 'audit-log:read',
   ],
-  DISPLAY_VIEWER: ['company:read', 'plant:read', 'dashboard:read', 'alert:read'],
-  ENERGY_AUDITOR: [
-    'company:read', 'plant:read', 'dashboard:read', 'alert:read',
-    'measurement:read', 'production:read', 'report:read',
-    'audit:read', 'audit:write', 'audit:publish', 'recommendation:verify',
+  VIEWER: [
+    'company:read', 'facility:read', 'plant:read', 'measurement:read',
+    'production:read', 'dashboard:read', 'report:read', 'template:read',
   ],
 };
 ```
 
-## 9. Data model changes (summary)
+The API guards and the web app both use this file. Services check permissions, not level names. A new capability is added to the permission list and to the matrix, and the guards need no change.
 
-| Table | Change |
-|---|---|
-| `iam.membership` | `role text CHECK (role IN ('COMPANY_ADMIN','DISPLAY_VIEWER','ENERGY_AUDITOR'))`, `all_factories boolean`, `valid_from`, `valid_until`, `invited_by`, `status` |
-| `iam.membership_factory` | Factory list when `all_factories = false` |
-| `iam.invitation` | Pending invitations (email, company, role, factory scope, token hash, expiry) |
-| `iam.display_device` | *(with device pairing)* company, factory scope, name, token hash, created_by, last_seen_at, revoked_at |
-| `auditing.*` | `created_by`, `publication_status`, `published_by`, `published_at`, `version`, `supersedes_id`, plus verification fields (§6) |
-| *Removed from the earlier proposal* | `iam.role`, `iam.permission`, `iam.role_permission`. Roles are a fixed, central definition in code. |
+## 9. Migration and open decisions
+
+### 9.1 Migration status
+
+**There is no database yet.** The prototype has no backend, no migrations and no users (see §10). The migration below is therefore a **mapping for seed data and for any earlier design**, not a live data move. Nothing is destructive. The first migration creates `iam.user_facility_access` directly.
+
+| Previous design | New design | Notes |
+|---|---|---|
+| `COMPANY_ADMIN`, membership with all factories | `ADMIN` row for each current facility of the company | Creates one row per facility. A facility added later is created by SUPER_ADMIN, who grants its first ADMIN (§6.3). |
+| `COMPANY_ADMIN`, membership with a factory list | `ADMIN` row for each listed facility | Same as above, for the listed facilities only. |
+| `DISPLAY_VIEWER` | `VIEWER` row on its facility | The TV device identity, if any, is migrated separately under §7.2. |
+| `ENERGY_AUDITOR` | `VIEWER` row for each assigned facility | Audit permissions move to the `AUDITOR` bundle (future). Expiry is deferred (decision 3 in §9.2). |
+| `membership.valid_from`, `valid_until` | *not mapped* | Deferred with the auditor role (decision 3 in §9.2). Not carried over. |
+| `membership.status` (ACTIVE/…) | `status` on each row | Inactive memberships become `INACTIVE` rows, keeping history. |
+| `invitation` (pending) | Re-issued under the new levels | Pending invitations for the old roles are cancelled and re-sent. |
+| `org.factory` | `org.facility` with `facility_type = 'FACTORY'` | Every existing factory is a FACTORY. Any non-factory site must be identified manually. |
+| Platform team creates the first COMPANY_ADMIN | Logged bootstrap creates the first SUPER_ADMIN | See decision 5 in §9.2. |
+
+**Information that cannot be mapped automatically:**
+
+- Whether a `COMPANY_ADMIN` should be ADMIN at every facility, or whether some should be VIEWER. The default is ADMIN, and this must be confirmed by a person.
+- Whether any person should be a SUPER_ADMIN. Nothing maps to SUPER_ADMIN automatically.
+- Facility types other than FACTORY.
+
+### 9.2 Open decisions
+
+| # | Decision | Status | Outcome |
+|---|---|---|---|
+| 1 | Can an ADMIN create facilities (§6.3)? | **Decided: no** | Only SUPER_ADMIN creates companies and facilities. |
+| 2 | Can an ADMIN grant ADMIN (not just VIEWER)? | **Decided: yes** | ADMIN can grant ADMIN and VIEWER, only at facilities where they are themselves ADMIN. |
+| 3 | Add `valid_until` to `user_facility_access`? | **Decided: no, deferred** | No auditor role or temporary auditor access in the MVP. Revisit with external auditor access. |
+| 4 | Can VIEWER export data? | Default: no | Export can be granted later through `report:export`. |
+| 5 | How is the first SUPER_ADMIN created? | Default: logged seed or CLI with the `app_platform` role, using a system user as `created_by` | Bootstrap has no SUPER_ADMIN to grant the first one. |
+| 6 | Protect the last SUPER_ADMIN from deactivation? | Default: yes | Prevents locking the platform out. |
+| 7 | Can an ADMIN deactivate another ADMIN at the same facility, and can the last ADMIN of a facility be deactivated? | **Open** | Needs a decision before user management is built. Candidate: only SUPER_ADMIN can remove the last ADMIN of a facility. |
 
 ## 10. Relation to the prototype
 
-The current prototype has no authentication. Everyone effectively acts as a `COMPANY_ADMIN`; for example, anyone can change a recommendation's status on the Energy audits page. The Factory TV route (`#/tv`) corresponds to the `DISPLAY_VIEWER` experience. When authentication arrives (Stage 1), the web app reads the user's permissions for the active company and hides controls accordingly. The backend remains the authority.
+The current prototype has no authentication. Everyone effectively has full access. When authentication arrives (Stage 1), the web app reads the user's levels and facilities, hides controls accordingly, and the backend enforces everything. The `#/tv` route is the future VIEWER display experience (§7.2). Prototype labels still say "factory" in generic places; these should be renamed to "facility" where the concept is generic.
+
+## 11. Test plan
+
+Every item below is an automated test in the access-control suite (runs in CI with the tenant-isolation tests).
+
+| Test | Requirement |
+|---|---|
+| Each level can do exactly what §4 lists, and nothing else, through the API | Requirements §9, item 6 |
+| VIEWER gets 403 on every write endpoint, and zero rows change when the write is sent directly to the database | Requirements §9, item 7 |
+| ADMIN cannot read another tenant's facilities (404) and cannot call SUPER_ADMIN operations (403) | Requirements §9, item 8 |
+| SUPER_ADMIN can read and write across all tenants and facilities | Requirements §9, item 9 |
+| The same user is ADMIN at facility A and VIEWER at facility B: writes succeed at A and fail at B | Requirements §9, item 10 |
+| An ADMIN cannot grant SUPER_ADMIN, cannot grant above their level, and cannot grant at a facility where they are not ADMIN | §3.2, rules 8–9 |
+| An ADMIN cannot create a company or facility (403); SUPER_ADMIN can | §4, §6.3 |
+| The first ADMIN of a new facility can be granted only by SUPER_ADMIN | §6.3 |
+| A grant with a facility from another company, or a body `tenant_id` from another tenant, is rejected | §5, item 4 |
+| A duplicate ACTIVE grant for the same user and facility is rejected by the database | §3.2, rule 7 |
+| A revoked grant takes effect on the next request | §5, item 2 |
+| A deactivated grant keeps its row, and the runtime role cannot delete it | §3.2, rule 10 |
+| An unannotated route fails the default-deny CI test | §5, item 3 |

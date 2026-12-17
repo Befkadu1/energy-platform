@@ -13,10 +13,11 @@ This document defines the business entities of the platform, how they relate, an
 | Term | Meaning | Example (cement) | Example (textile) |
 |---|---|---|---|
 | **Tenant** | An independent customer organisation. The unit of data isolation. | NCSC | A spinning and weaving company |
-| **Factory** | A physical site owned by a tenant. It has a time zone, a currency and a selected industry template. | NCSC Cement Plant | Mill 1 |
+| **Company** | A legal or business organisation belonging to a tenant. A tenant may own several companies. | NCSC | XYZ Textiles Ltd |
+| **Facility** | A physical or operational location of a company, with a `facility_type` (FACTORY, SERVICE_CENTRE, WAREHOUSE, OFFICE, OTHER). It has a time zone, a currency and optionally an industry template. Only FACTORY-type facilities are treated as factories. | NCSC Cement Plant (FACTORY) | Mill 1 (FACTORY) · Head office (OFFICE) |
 | **Industry template** | A versioned, global description of how plants in one industry are typically structured | Cement | Textile |
 | **Process template** | A typical process step within an industry template | Kiln | Dyeing |
-| **Process** (instance) | A tenant's actual process area in a factory, usually created from a template and then customised | Kiln 1 | Dyeing House A |
+| **Process** (instance) | A tenant's actual process area in a facility, usually created from a template and then customised | Kiln 1 | Dyeing House A |
 | **Equipment category** | A cross-industry classification of equipment | Rotary kiln, ball mill, compressor | Ring frame, jet dyeing machine, stenter, boiler |
 | **Equipment template** | Default specification and measurement points for a category, optionally tied to process templates | Rotary kiln (main drive kW, fuel feed) | Jet dyeing machine (kWh, steam kg) |
 | **Equipment** (instance) | A tenant's actual asset | Rotary Kiln 01 | Jet Dyer 03 |
@@ -26,7 +27,7 @@ This document defines the business entities of the platform, how they relate, an
 | **Measurement** | One timestamped value of a measurement point | 1,240 kWh at 2018-03-01 06:00 | 3.2 t steam on 2025-05-10 |
 | **Product** | A tenant's output variant, optionally from a product template | OPC, PPC | Ne 30 cotton yarn, denim 12 oz |
 | **KPI definition** | A declarative formula over metrics with a unit, direction and scope | kWh per t cement; kcal per kg clinker | kWh per kg yarn; MJ steam per kg fabric dyed |
-| **KPI assignment / target** | A KPI enabled for a factory or process, with target and benchmark values | ≤ 105 kWh/t | ≤ 2.8 kWh/kg yarn |
+| **KPI assignment / target** | A KPI enabled for a facility or process, with target and benchmark values | ≤ 105 kWh/t | ≤ 2.8 kWh/kg yarn |
 | **Energy audit** | A structured review producing findings, recommendations and actions | AUD-2018-01 | Dyeing house steam audit |
 
 ## 2. Templates vs tenant resources
@@ -47,7 +48,7 @@ flowchart LR
     end
 
     subgraph T1["Tenant: ABC Cement"]
-        F1["Factory 1"]
+        F1["Facility 1"]
         P1["Process: Kiln 1"]
         E1["Equipment: Rotary Kiln 01"]
         MP1["Measurement point:<br/>Kiln 1 main drive kWh"]
@@ -70,7 +71,7 @@ flowchart LR
     ET2 -. "instantiated as" .-> E2
 ```
 
-**Onboarding flow:** a tenant admin creates a factory and selects an industry template. The platform proposes processes from the template's process templates. The admin then keeps, renames, duplicates ("Cement Mill 1", "Cement Mill 2"), removes or adds custom processes, and attaches equipment and measurement points. Templates are **copied, not linked live**: a later template version never silently changes a tenant's plant structure. The admin can review and apply template updates explicitly.
+**Onboarding flow:** a SUPER_ADMIN creates the facility (type FACTORY) and grants its first ADMIN. That ADMIN selects an industry template. The platform proposes processes from the template's process templates. The admin then keeps, renames, duplicates ("Cement Mill 1", "Cement Mill 2"), removes or adds custom processes, and attaches equipment and measurement points. Templates are **copied, not linked live**: a later template version never silently changes a tenant's plant structure. The admin can review and apply template updates explicitly.
 
 **Mixed sites** are supported: process instances may reference process templates from *any* industry template. A cement plant with its own power plant can add a "Boiler / power generation" process.
 
@@ -81,10 +82,11 @@ flowchart LR
 | Entity | Key attributes | Notes |
 |---|---|---|
 | `Tenant` | id, name, slug, status, default currency, default locale | Root of isolation |
-| `Factory` | id, tenant_id, name, code, **time_zone** (IANA), currency, industry_template_id + version, location, status | "Facility" in the prototype |
-| `User` | id, email, name, status, auth provider + subject | Global identity: one person, many tenants |
-| `Membership` | user_id, tenant_id, **role** (`COMPANY_ADMIN` / `DISPLAY_VIEWER` / `ENERGY_AUDITOR`), factory scope (all or a list), valid_from / valid_until, invited_by | **The only path** to a tenant's data. One role per user per company. |
-| Roles & permissions | Fixed, central definition in code (`ROLE_PERMISSIONS`). No role tables. | Exactly three MVP roles. See [access-control](access-control.md). |
+| `Company` | id, tenant_id, name, code, status | Legal or business organisation of a tenant |
+| `Facility` | id, tenant_id, company_id, name, code, **facility_type** (FACTORY / SERVICE_CENTRE / WAREHOUSE / OFFICE / OTHER), **time_zone** (IANA), currency, industry_template_id + version, location, status | The prototype's "factory" pages correspond to facility_type FACTORY |
+| `User` | id, email, name, status, auth provider + subject | Global identity. Has no rights without an access row. |
+| `UserFacilityAccess` | id, user_id, facility_id (NULL only for PLATFORM scope), **access_level** (SUPER_ADMIN / ADMIN / VIEWER), **scope** (PLATFORM / FACILITY), status (ACTIVE / INACTIVE), created_at, updated_at, created_by, deactivated_at, deactivated_by | **The only path** to any tenant's data. One row per user and facility. Access can differ per facility. See [access-control](access-control.md). |
+| Access levels & permissions | Three levels, mapped to permissions by one central definition in code. No role tables. | See [access-control](access-control.md) and [ADR-0002](decisions/ADR-0002-access-levels-and-organisation-model.md). |
 
 ### 3.2 Industry configuration (global catalogue, optionally tenant-extended)
 
@@ -105,27 +107,27 @@ flowchart LR
 
 | Entity | Key attributes | Notes |
 |---|---|---|
-| `Process` | tenant_id, factory_id, parent_process_id, process_template_id (nullable), code, name, icon/colour override, sort order, status, valid_from/to | Hierarchical: Area → process → sub-process. Archived, never hard-deleted, once it has data. |
-| `Equipment` | tenant_id, factory_id, process_id, equipment_category_id, equipment_template_id, tag, name, manufacturer, model, rated power, commissioning date, status | "Rotary Kiln 01" |
-| `MeasurementPoint` | tenant_id, factory_id, process_id?, equipment_id?, metric_definition_id, product_id?, unit, **reading_type**, interval_seconds, multiplier, rollover_value, is_fiscal (billing meter), **boundary** (`site_incoming` / `internal`), external_ref, data_source_id, status | One metric per point. Assignment history in `measurement_point_assignment` (valid_from/to), so a meter moved between equipment keeps a correct history. |
-| `Product` | tenant_id, factory_id?, product_template_id?, code, name, unit | OPC, PPC; yarn counts |
+| `Process` | tenant_id, facility_id, parent_process_id, process_template_id (nullable), code, name, icon/colour override, sort order, status, valid_from/to | Hierarchical: Area → process → sub-process. Archived, never hard-deleted, once it has data. |
+| `Equipment` | tenant_id, facility_id, process_id, equipment_category_id, equipment_template_id, tag, name, manufacturer, model, rated power, commissioning date, status | "Rotary Kiln 01" |
+| `MeasurementPoint` | tenant_id, facility_id, process_id?, equipment_id?, metric_definition_id, product_id?, unit, **reading_type**, interval_seconds, multiplier, rollover_value, is_fiscal (billing meter), **boundary** (`site_incoming` / `internal`), external_ref, data_source_id, status | One metric per point. Assignment history in `measurement_point_assignment` (valid_from/to), so a meter moved between equipment keeps a correct history. |
+| `Product` | tenant_id, facility_id?, product_template_id?, code, name, unit | OPC, PPC; yarn counts |
 
 ### 3.4 Energy, production & analytics
 
 | Entity | Key attributes | Notes |
 |---|---|---|
-| `Measurement` | tenant_id, measurement_point_id, ts, value, quality, source_type, import_batch_id, derived_from?, received_at | Time series. Process, equipment, factory and unit come from the point (see database design §5). |
-| `ImportBatch` | tenant_id, factory_id, source_type, file name / checksum, mapping template, status, row counts, error report, created_by | **Later, with file imports.** Every imported value traces back to a batch, and batches can be rolled back. MVP manual entries are traced by `created_by` and the activity log. |
-| `CarrierProperty` | tenant_id, factory_id?, energy_carrier_id, property (`ncv`, `price`, `emission_factor`), value, unit, valid_from/to, is_illustrative | Coal 6,000 kcal/kg; electricity 2.0 ETB/kWh *(illustrative)* |
-| `ProductionPlan` | tenant_id, factory_id, process_id?, product_id?, period, planned quantity, unit | Used for "vs plan" indicators |
-| `KpiAssignment` | tenant_id, kpi_definition_id, scope (factory / process / equipment id), target, target_valid_from/to, benchmark range, show_on_tv | Which KPIs a factory uses, and their targets |
+| `Measurement` | tenant_id, measurement_point_id, ts, value, quality, source_type, import_batch_id, derived_from?, received_at | Time series. Process, equipment, facility and unit come from the point (see database design §5). |
+| `ImportBatch` | tenant_id, facility_id, source_type, file name / checksum, mapping template, status, row counts, error report, created_by | **Later, with file imports.** Every imported value traces back to a batch, and batches can be rolled back. MVP manual entries are traced by `created_by` and the activity log. |
+| `CarrierProperty` | tenant_id, facility_id?, energy_carrier_id, property (`ncv`, `price`, `emission_factor`), value, unit, valid_from/to, is_illustrative | Coal 6,000 kcal/kg; electricity 2.0 ETB/kWh *(illustrative)* |
+| `ProductionPlan` | tenant_id, facility_id, process_id?, product_id?, period, planned quantity, unit | Used for "vs plan" indicators |
+| `KpiAssignment` | tenant_id, kpi_definition_id, scope (facility / process / equipment id), target, target_valid_from/to, benchmark range, show_on_tv | Which KPIs a facility uses, and their targets |
 | `KpiValue` | tenant_id, kpi_assignment_id, period grain (`day` / `week` / `month`), period start, value, numerator, denominator, coverage %, computed_at | **Not in MVP:** KPIs are computed on request. Introduced only when dashboard latency requires materialisation. Keeping numerator and denominator lets KPIs re-aggregate correctly across periods. |
 
 ### 3.5 Energy auditing (already prototyped)
 
 | Entity | Key attributes |
 |---|---|
-| `EnergyAudit` | tenant_id, factory_id, title, type, workflow status, **created_by** (lead auditor), co-auditors, period, scope (process ids), summary |
+| `EnergyAudit` | tenant_id, facility_id, title, type, workflow status, **created_by** (lead auditor), co-auditors, period, scope (process ids), summary |
 | `AuditReport` | audit_id, **publication_status** (`DRAFT` / `PUBLISHED` / `WITHDRAWN`), **published_by**, **published_at**, version, supersedes_id. A published version is immutable. |
 | `AuditFinding` | audit_id, process_id?, equipment_id?, severity, observation, evidence (KPI snapshot reference) |
 | `Recommendation` | audit_id, finding_id?, title, category, savings per energy carrier (quantity + kWh), cost savings, investment, priority, **created_by**, **publication_status**, verified_by / verified_savings |
@@ -135,9 +137,10 @@ flowchart LR
 
 ```mermaid
 erDiagram
-    TENANT ||--o{ FACTORY : owns
-    TENANT ||--o{ MEMBERSHIP : grants
-    USER ||--o{ MEMBERSHIP : holds
+    TENANT ||--o{ COMPANY : owns
+    COMPANY ||--o{ FACILITY : operates
+    USER ||--o{ USER_FACILITY_ACCESS : holds
+    USER_FACILITY_ACCESS }o--o| FACILITY : "scoped to (NULL = platform)"
 
     INDUSTRY_TEMPLATE ||--o{ PROCESS_TEMPLATE : defines
     INDUSTRY_TEMPLATE ||--o{ PRODUCT_TEMPLATE : defines
@@ -148,16 +151,16 @@ erDiagram
     QUANTITY_KIND ||--o{ METRIC_DEFINITION : "has kind"
     ENERGY_CARRIER ||--o{ METRIC_DEFINITION : "energy metric of"
 
-    INDUSTRY_TEMPLATE ||--o{ FACTORY : "selected by"
-    FACTORY ||--o{ PROCESS : contains
+    INDUSTRY_TEMPLATE ||--o{ FACILITY : "selected by"
+    FACILITY ||--o{ PROCESS : contains
     PROCESS ||--o{ PROCESS : "parent of"
     PROCESS_TEMPLATE |o--o{ PROCESS : "instantiated as"
     PROCESS ||--o{ EQUIPMENT : contains
     EQUIPMENT_TEMPLATE |o--o{ EQUIPMENT : "instantiated as"
-    FACTORY ||--o{ PRODUCT : makes
+    FACILITY ||--o{ PRODUCT : makes
     PRODUCT_TEMPLATE |o--o{ PRODUCT : "instantiated as"
 
-    FACTORY ||--o{ MEASUREMENT_POINT : has
+    FACILITY ||--o{ MEASUREMENT_POINT : has
     PROCESS |o--o{ MEASUREMENT_POINT : "scoped to"
     EQUIPMENT |o--o{ MEASUREMENT_POINT : "scoped to"
     METRIC_DEFINITION ||--o{ MEASUREMENT_POINT : measures
@@ -165,13 +168,13 @@ erDiagram
     MEASUREMENT_POINT ||--o{ MEASUREMENT : records
     IMPORT_BATCH |o--o{ MEASUREMENT : "provenance of"
     ENERGY_CARRIER ||--o{ CARRIER_PROPERTY : "has"
-    FACTORY ||--o{ CARRIER_PROPERTY : "overrides"
+    FACILITY ||--o{ CARRIER_PROPERTY : "overrides"
 
     KPI_DEFINITION ||--o{ KPI_ASSIGNMENT : "enabled as"
-    FACTORY ||--o{ KPI_ASSIGNMENT : uses
+    FACILITY ||--o{ KPI_ASSIGNMENT : uses
     KPI_ASSIGNMENT ||--o{ KPI_VALUE : "materialised as"
 
-    FACTORY ||--o{ ENERGY_AUDIT : "audited by"
+    FACILITY ||--o{ ENERGY_AUDIT : "audited by"
     ENERGY_AUDIT ||--o{ AUDIT_FINDING : records
     ENERGY_AUDIT ||--o{ RECOMMENDATION : proposes
     RECOMMENDATION ||--o{ ACTION : "tracked by"
@@ -182,9 +185,11 @@ erDiagram
         text name
         text default_currency
     }
-    FACTORY {
+    FACILITY {
         uuid id PK
         uuid tenant_id FK
+        uuid company_id FK
+        text facility_type
         uuid industry_template_id FK
         text name
         text time_zone
@@ -193,7 +198,7 @@ erDiagram
     PROCESS {
         uuid id PK
         uuid tenant_id FK
-        uuid factory_id FK
+        uuid facility_id FK
         uuid parent_process_id FK
         uuid process_template_id FK
         text name
@@ -209,7 +214,7 @@ erDiagram
     MEASUREMENT_POINT {
         uuid id PK
         uuid tenant_id FK
-        uuid factory_id FK
+        uuid facility_id FK
         uuid metric_definition_id FK
         text unit
         text reading_type
@@ -250,12 +255,12 @@ erDiagram
 | `instantaneous` | Momentary value | kW demand, temperature, pressure, power factor | Averaged, min/max, time-weighted. Not summed. |
 | `event` | Discrete state change | Kiln start/stop, machine fault | Run-hours and availability calculations |
 
-All timestamps are UTC instants. An interval reading is stamped at the **start** of its interval. Daily records are stamped at local midnight of the factory's time zone.
+All timestamps are UTC instants. An interval reading is stamped at the **start** of its interval. Daily records are stamped at local midnight of the facility's time zone.
 
 ### 5.2 Units and energy conversion
 
 - Each `MeasurementPoint` has one canonical unit. The ingestion layer converts incoming values (for example MWh → kWh, or litres → m³) using `Unit` factors.
-- **Physical quantity → energy:** fuels are recorded in their physical unit (t, L, m³, kg) and converted to kWh with the factory's effective-dated `CarrierProperty(ncv)`. If a factory has no override, the carrier default is used. The prototype's hard-coded `kwhPerUnit` factors become those defaults.
+- **Physical quantity → energy:** fuels are recorded in their physical unit (t, L, m³, kg) and converted to kWh with the facility's effective-dated `CarrierProperty(ncv)`. If a facility has no override, the carrier default is used. The prototype's hard-coded `kwhPerUnit` factors become those defaults.
 - Energy totals are always **final energy at the reporting boundary** (§5.3). Primary energy and CO₂ factors can be added as further carrier properties later.
 
 ### 5.3 Site boundary and double counting
@@ -263,7 +268,7 @@ All timestamps are UTC instants. An interval reading is stamped at the **start**
 Textile, steel and food plants generate **internal utilities**. A gas boiler produces steam, and compressors turn electricity into compressed air. Summing every meter would count the same energy twice.
 
 - `EnergyCarrier.category` distinguishes `purchased` (electricity, coal, gas, diesel…), `renewable_onsite` (solar PV) and `internal` (steam, hot water, compressed air, thermal oil).
-- `MeasurementPoint.boundary = site_incoming` marks meters at the factory boundary. **Factory energy totals sum only boundary points of non-internal carriers.**
+- `MeasurementPoint.boundary = site_incoming` marks meters at the facility boundary. **Facility energy totals sum only boundary points of non-internal carriers.**
 - Internal-carrier points (for example steam to the dyeing house) are used for **process allocation and process KPIs** (such as MJ steam per kg fabric dyed), never added to site totals.
 
 ### 5.4 Provenance and quality
@@ -292,7 +297,7 @@ The formula is a small, whitelisted JSON expression tree. It is never evaluated 
 - `weighted_average`: e.g. specific heat consumption weighted by clinker output
 - `sum`, `difference`, `constant` and `convert` (unit) for composite KPIs
 
-Scope resolution: `self` (the assignment's process or equipment), `self_and_descendants`, or `factory`. Units are computed from the operands and checked against the definition's declared unit at save time.
+Scope resolution: `self` (the assignment's process or equipment), `self_and_descendants`, or `facility`. Units are computed from the operands and checked against the definition's declared unit at save time.
 
 ### 6.2 Examples
 
@@ -304,11 +309,11 @@ Scope resolution: `self` (the assignment's process or equipment), `self_and_desc
   "name": "Specific electricity consumption",
   "unit": "kWh/t",
   "direction": "lower_is_better",
-  "scopeLevels": ["factory", "process"],
+  "scopeLevels": ["facility", "process"],
   "formula": {
     "type": "ratio",
     "numerator":   { "type": "metric", "metric": "energy.electricity", "agg": "sum", "scope": "self_and_descendants" },
-    "denominator": { "type": "metric", "metric": "production.output",  "agg": "sum", "scope": "factory",
+    "denominator": { "type": "metric", "metric": "production.output",  "agg": "sum", "scope": "facility",
                      "filter": { "productTemplate": ["cement.opc", "cement.ppc"] }, "unit": "t" }
   }
 }
@@ -340,11 +345,11 @@ Scope resolution: `self` (the assignment's process or equipment), `self_and_desc
   "name": "Electricity per kg fabric",
   "unit": "kWh/kg",
   "direction": "lower_is_better",
-  "scopeLevels": ["factory", "process"],
+  "scopeLevels": ["facility", "process"],
   "formula": {
     "type": "ratio",
     "numerator":   { "type": "metric", "metric": "energy.electricity", "agg": "sum", "scope": "self_and_descendants" },
-    "denominator": { "type": "metric", "metric": "production.output", "agg": "sum", "scope": "factory",
+    "denominator": { "type": "metric", "metric": "production.output", "agg": "sum", "scope": "facility",
                      "filter": { "productTemplate": ["textile.finished_fabric"] }, "unit": "kg" }
   }
 }
@@ -405,7 +410,7 @@ Events are published through the `DomainEventPublisher` port. In the MVP, handle
 
 | Event | Raised by | Consumed by |
 |---|---|---|
-| `FactoryCreated` | organization | processes (offer template instantiation) |
+| `FacilityCreated` | organization | processes (offer template instantiation) |
 | `ProcessCreated` / `ProcessArchived` | processes | analytics (KPI assignments), UI caches |
 | `MeasurementPointChanged` | equipment | energy (re-derivation if the multiplier changed) |
 | `MeasurementRecorded` / `MeasurementsCorrected` | energy | analytics (invalidate cached figures for affected periods). Later, with imports: `ImportBatchCompleted` → recompute affected KPI periods via `TaskDispatcher`. |
@@ -417,8 +422,9 @@ Events are published through the `DomainEventPublisher` port. In the MVP, handle
 1. Every tenant-owned entity has the same `tenant_id` as every tenant-owned entity it references (enforced by composite foreign keys).
 2. A measurement point measures exactly one metric in exactly one canonical unit. Changing the unit requires a new point.
 3. Cumulative readings are never aggregated directly.
-4. Factory energy totals include only `site_incoming` points of non-`internal` carriers.
+4. Facility energy totals include only `site_incoming` points of non-`internal` carriers.
 5. Ratio KPIs are computed as Σ numerator ÷ Σ denominator over the period, and periods with a zero denominator yield *no value* rather than zero.
 6. Values with `source_type` of `estimated` or `simulated` are never shown as measured or live data.
 7. Templates are never mutated in place once published. Changes create a new version.
 8. Processes, equipment and points with data are archived, never hard-deleted.
+9. Access is granted per facility through `user_facility_access` rows. A facility belongs to exactly one company and one tenant. VIEWER access never includes write permission.

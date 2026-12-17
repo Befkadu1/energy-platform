@@ -65,7 +65,7 @@ sequenceDiagram
     participant Db as PostgreSQL
 
     Op->>Web: Enter meter reading / production quantity
-    Web->>Api: POST /factories/{id}/measurements
+    Web->>Api: POST /facilities/{id}/measurements
     Api->>Api: Authenticate, resolve tenant, validate DTO
     Api->>Svc: submit(command)
     Svc->>Db: BEGIN + SET LOCAL app.tenant_id
@@ -118,7 +118,7 @@ Rules that make the later switch a configuration change:
 2. **Payloads are serialisable** and carry `tenantId`. Handlers open their own tenant-scoped transaction, exactly as an HTTP request does.
 3. **Handlers are idempotent** (using `idempotencyKey` and upserts), so retries are safe when a queue is introduced.
 4. **No domain code imports** `bullmq`, `amqplib`, `mqtt` or any transport library. Transport code lives only in `libs/infrastructure/messaging` and `libs/infrastructure/integrations`.
-5. **Long-running logic is written as a function over a bounded range** (e.g. "recalculate KPIs for factory X, period Y"). It can then run inline today and be chunked into jobs later.
+5. **Long-running logic is written as a function over a bounded range** (e.g. "recalculate KPIs for facility X, period Y"). It can then run inline today and be chunked into jobs later.
 
 ## Future extension: block diagram
 

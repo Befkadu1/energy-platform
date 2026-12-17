@@ -4,7 +4,11 @@
 
 The Energy Platform is an industry-independent Industrial Energy Management Platform.
 
-It should support multiple industries, companies, factories, production processes, equipment and energy sources.
+It should support multiple industries, companies, facilities (of which some are factories), production processes, equipment and energy sources.
+
+Organisation hierarchy: `TENANT → COMPANY → FACILITY → FACTORY_PROCESS → EQUIPMENT`. Only facilities of type `FACTORY` are treated as factories.
+
+Access model: exactly three levels, `SUPER_ADMIN` (platform-wide), `ADMIN` (assigned facilities; read and write) and `VIEWER` (assigned facilities; read-only). Access is stored in `iam.user_facility_access` and enforced by the backend. Do not add other primary roles. Auditor and TV-display capabilities are extensions, not levels. See `docs/architecture/access-control.md` and ADR-0002.
 
 The first demonstration may focus on cement manufacturing, but the underlying architecture must support other industries such as textile, food processing and manufacturing without rewriting core functionality.
 
@@ -44,7 +48,7 @@ There is no linter or backend yet. Do not invent commands; check `package.json` 
 - Maintain clear separation of responsibilities.
 - Prefer a modular monolith for the MVP.
 - Design for multi-tenancy from the beginning.
-- Enforce tenant and factory isolation in the backend.
+- Enforce tenant and facility isolation in the backend.
 - Separate industry templates from company-specific configurations.
 - Keep business logic independent of the frontend.
 - Use well-defined API contracts.
@@ -57,7 +61,7 @@ There is no linter or backend yet. Do not invent commands; check `package.json` 
 The platform should support the following concepts:
 
 - Tenants and companies
-- Factories
+- Facilities (factories are facilities of type `FACTORY`)
 - Industries
 - Production processes
 - Equipment
