@@ -32,7 +32,7 @@ Both cannot be primary role systems. The platform serves industries (food, leath
 
 ## Open items
 
-Decided (2026-12-17): only SUPER_ADMIN creates facilities; ADMIN may grant ADMIN and VIEWER at facilities where they are ADMIN; `valid_until` is deferred. Still at their documented defaults ([access-control §9.2](../access-control.md#92-open-decisions)): VIEWER export (no), bootstrap of the first SUPER_ADMIN (logged seed or CLI), and protection of the last SUPER_ADMIN (yes).
+Decided (2026-12-17): only SUPER_ADMIN creates facilities; ADMIN may grant ADMIN and VIEWER at facilities where they are ADMIN; `valid_until` is deferred; a facility always keeps at least one ACTIVE ADMIN, enforced in a transaction with a facility row lock and a deferred backstop trigger ([access-control §6.4](../access-control.md#64-deactivating-admin-access-last-admin-protection)). Still at their documented defaults ([access-control §9.2](../access-control.md#92-open-decisions)): VIEWER export (no), bootstrap of the first SUPER_ADMIN (logged seed or CLI), and protection of the last SUPER_ADMIN (yes).
 
 ## Alternatives considered
 

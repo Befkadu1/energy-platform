@@ -227,6 +227,77 @@ Only SUPER_ADMIN creates companies and facilities, in any tenant. An ADMIN canno
 2. SUPER_ADMIN grants the first `ADMIN` row for the facility. An ADMIN can grant `ADMIN` or `VIEWER` only at facilities where they are already ADMIN (§6.1), so the first ADMIN of a new facility must come from SUPER_ADMIN.
 3. After that, the facility's ADMINs manage its users and access within the rules in §6.1.
 
+### 6.4 Deactivating ADMIN access (last-ADMIN protection)
+
+**Rules (decided 2026-12-17):**
+
+1. An ADMIN can deactivate another ADMIN at a facility where the actor is ADMIN. SUPER_ADMIN can do the same at any facility.
+2. Every facility must always have **at least one ACTIVE ADMIN**. The last one cannot be deactivated, by anyone, including SUPER_ADMIN.
+3. An ADMIN who is the last ACTIVE ADMIN of a facility cannot deactivate themselves.
+4. To step down as the last ADMIN, another ADMIN must be granted first. The grant and the deactivation can run in one transaction ("swap").
+5. SUPER_ADMIN resolves a facility with no ACTIVE ADMIN by granting a new ADMIN. That grant is allowed even when no ADMIN exists.
+
+*Interpretation:* self-deactivation is allowed when at least one other ACTIVE ADMIN remains. Rule 4 implies this, since leaving is possible once a replacement exists.
+
+**Why the database must enforce it.** Two ADMINs deactivating each other at the same moment would each see the other as active, and both commits would leave the facility with no ADMIN. A frontend check cannot prevent this. The backend therefore takes a row lock on the facility before it reads the ADMIN count, so all access changes for one facility run one at a time.
+
+**Transaction (backend service; READ COMMITTED, the PostgreSQL default):**
+
+```sql
+BEGIN;
+SET LOCAL app.user_id = :actor;                 -- for the activity log
+
+-- 1. Serialise every access change on this facility. Concurrent changes wait here.
+SELECT id FROM org.facility WHERE id = :facility_id FOR UPDATE;
+
+-- 2. Authorise AFTER the lock, so the decision uses the state it commits against:
+--    actor is a PLATFORM SUPER_ADMIN, or an ACTIVE ADMIN of this facility.
+--    The target row must be an ACTIVE row of this facility.
+
+-- 3. Last-ADMIN invariant. Each statement sees data committed before it, so the count
+--    taken after the lock includes any concurrent change that committed first.
+SELECT count(*) FROM iam.user_facility_access
+ WHERE facility_id = :facility_id AND access_level = 'ADMIN'
+   AND status = 'ACTIVE' AND id <> :target_access_id;
+-- If the count is 0: ROLLBACK and return 409 LAST_ADMIN.
+
+-- 4. Deactivate (history is kept; the row is never deleted)
+UPDATE iam.user_facility_access
+   SET status = 'INACTIVE', deactivated_at = now(), deactivated_by = :actor, updated_at = now()
+ WHERE id = :target_access_id;
+
+-- 5. Audit (same transaction)
+-- INSERT INTO ops.activity_log (...) VALUES (...);
+COMMIT;
+```
+
+**Database backstop.** A deferred constraint trigger checks the invariant at commit. It catches any write path that bypasses the service, such as a manual SQL session. It is a backstop only: under concurrency, the lock in step 1 is what serialises the changes.
+
+```sql
+CREATE FUNCTION iam.assert_facility_has_active_admin() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+       SELECT 1 FROM iam.user_facility_access
+        WHERE facility_id = NEW.facility_id AND access_level = 'ADMIN' AND status = 'ACTIVE')
+  THEN
+    RAISE EXCEPTION 'facility % would have no active ADMIN', NEW.facility_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER facility_keeps_active_admin
+  AFTER UPDATE OF status ON iam.user_facility_access
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  WHEN (OLD.status = 'ACTIVE' AND NEW.status = 'INACTIVE'
+        AND OLD.access_level = 'ADMIN' AND NEW.scope = 'FACILITY')
+  EXECUTE FUNCTION iam.assert_facility_has_active_admin();
+```
+
+**Concurrency test (required).** Two ADMINs, A and B, are the only ACTIVE ADMINs of one facility. A deactivates B and B deactivates A in parallel. Exactly one must succeed, and the other must get 409 `LAST_ADMIN`. After both transactions finish, the facility has one ACTIVE ADMIN.
+
 ## 7. Specialised responsibilities (future extensions)
 
 These are **not implemented in the MVP**. They are documented so that the design does not need to change later.
@@ -320,7 +391,7 @@ The API guards and the web app both use this file. Services check permissions, n
 | 4 | Can VIEWER export data? | Default: no | Export can be granted later through `report:export`. |
 | 5 | How is the first SUPER_ADMIN created? | Default: logged seed or CLI with the `app_platform` role, using a system user as `created_by` | Bootstrap has no SUPER_ADMIN to grant the first one. |
 | 6 | Protect the last SUPER_ADMIN from deactivation? | Default: yes | Prevents locking the platform out. |
-| 7 | Can an ADMIN deactivate another ADMIN at the same facility, and can the last ADMIN of a facility be deactivated? | **Open** | Needs a decision before user management is built. Candidate: only SUPER_ADMIN can remove the last ADMIN of a facility. |
+| 7 | Can an ADMIN deactivate another ADMIN at the same facility, and can the last ADMIN of a facility be deactivated? | **Decided 2026-12-17** (see §6.4) | An ADMIN can deactivate another ADMIN at a facility where they are ADMIN. A facility always keeps at least one ACTIVE ADMIN. The last one cannot be deactivated, and the protection is enforced in the database transaction, not only in the UI. |
 
 ## 10. Relation to the prototype
 
@@ -339,6 +410,11 @@ Every item below is an automated test in the access-control suite (runs in CI wi
 | The same user is ADMIN at facility A and VIEWER at facility B: writes succeed at A and fail at B | Requirements §9, item 10 |
 | An ADMIN cannot grant SUPER_ADMIN, cannot grant above their level, and cannot grant at a facility where they are not ADMIN | §3.2, rules 8–9 |
 | An ADMIN cannot create a company or facility (403); SUPER_ADMIN can | §4, §6.3 |
+| Deactivating the last ACTIVE ADMIN of a facility is rejected (409 LAST_ADMIN), for ADMIN and SUPER_ADMIN actors alike | §6.4, rule 2 |
+| An ADMIN who is the last ACTIVE ADMIN cannot deactivate themselves; with another ADMIN present, they can | §6.4, rules 3–4 |
+| Concurrent deactivation of two mutual ADMINs: exactly one succeeds, the facility keeps one ACTIVE ADMIN | §6.4, concurrency test |
+| The deferred trigger rejects a manual SQL update that would leave a facility with no ACTIVE ADMIN | §6.4, backstop |
+| SUPER_ADMIN grants a new ADMIN to a facility with none, and the facility then accepts deactivations again | §6.4, rule 5 |
 | The first ADMIN of a new facility can be granted only by SUPER_ADMIN | §6.3 |
 | A grant with a facility from another company, or a body `tenant_id` from another tenant, is rejected | §5, item 4 |
 | A duplicate ACTIVE grant for the same user and facility is rejected by the database | §3.2, rule 7 |
