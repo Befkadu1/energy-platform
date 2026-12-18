@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Target architecture for the production platform. Decisions AD-01 to AD-20 are recorded in §4 |
-| **Date** | 2026-12-17 |
+| **Date** | 2026-12-18 |
 | **Applies to** | `energy-platform` repository (currently the frontend prototype) |
 | **Related** | [Access control](access-control.md) · [ADR-0002](decisions/ADR-0002-access-levels-and-organisation-model.md) · [Domain model](domain-model.md) · [Database design](database-design.md) · [Implementation roadmap](implementation-roadmap.md) · [Roadmap proposal](roadmap-proposal.md) · [ADR-0001: no queue in MVP, synchronous `.xlsx` and `.csv` import](decisions/ADR-0001-mvp-background-processing.md) · [Ethiopia pilot requirements](requirements/ethiopia-pilot-requirements.md) |
 
@@ -453,6 +453,61 @@ Details are in [database-design §4](database-design.md#4-multi-tenancy-and-isol
 - **Three access levels:** `SUPER_ADMIN` (platform-wide), `ADMIN` and `VIEWER` (assigned facilities only, read-only for VIEWER and enforced in the backend). Energy auditing and TV displays are extensions on these levels, not separate roles. The full matrix and enforcement design are in [access-control.md](access-control.md).
 - Platform-operator access uses a separate database role and is written to the audit log.
 
+### 9.1 Database Scaling Strategy
+
+This section records the planned direction for scaling the database. It is planning guidance. **The MVP does not implement any of it.**
+
+**Initial architecture (MVP and first SaaS deployment)**
+
+- One shared PostgreSQL database with a shared, tenant-aware schema (AD-06).
+- Tenant isolation is enforced through `tenant_id` on every tenant-owned row, authorisation in the backend (above), and database-level safeguards: row-level security and composite foreign keys. See [database-design §4](database-design.md#4-multi-tenancy-and-isolation).
+
+**Future scaling stages**
+
+| Stage | Customers | Database architecture |
+|---|---:|---|
+| Pilot | 1–5 | One shared database |
+| Early Growth | 5–30 | One shared database |
+| Expansion | 30–100 | Multiple shared databases as needed |
+| Mature SaaS | 100+ | Multiple database pools + dedicated databases |
+
+These customer numbers are planning guidelines, not strict technical limits. **Reaching about 30 customers triggers an architectural review, not an automatic database split.** Each scaling decision must consider:
+
+- database size and growth rate,
+- measurement volume,
+- query performance against the latency budget,
+- concurrent users,
+- operational requirements, such as backup and restore, upgrades, and support effort.
+
+**Architectural principles**
+
+1. **No permanent assumption of one database.** Application code must not assume that all tenants will always reside in one database. Every query stays keyed by `tenant_id`, so a tenant can later be moved without redesigning queries.
+2. **Scaling does not change business logic or the frontend.** Use cases depend on repository interfaces (P9, §6.1). Changing where data lives is an infrastructure change, and the domain, API contracts and UI stay the same.
+3. **Central tenant-to-database allocation.** When multi-database architecture is introduced, the mapping from tenant to database is managed in one place, not in individual modules.
+4. **Migrations cover every active customer database.** When there is more than one database, a schema migration must be applied to, and tracked for, every active customer database. See [database-design §7](database-design.md#7-seeds-and-migrations).
+5. **Dedicated deployments for enterprise customers.** A dedicated database deployment may be offered to an enterprise customer. It runs the same application code and the same `tenant_id` model.
+
+**MVP scope: out of scope**
+
+The following are explicitly out of scope for the MVP:
+
+- Central database registry.
+- Multi-database routing service.
+- Multiple database connections or Prisma clients for tenant routing (the data-access layer is Prisma, [ADR-0003](decisions/ADR-0003-data-access-prisma.md)).
+- Automatic tenant migration between databases.
+- Database pool management.
+- Automatic database allocation.
+
+The broader per-tenant-database strategy is also listed in §12.
+
+**Reassessment**
+
+Reassess this architecture around 30 customers, or earlier if performance, database growth or operational requirements justify it. Possible triggers include:
+
+- measured query latency over budget on realistic test data,
+- database size or measurement volume approaching what one instance can serve well (the separate TimescaleDB decision is in [database-design §6](database-design.md#6-time-series-storage-and-the-timescaledb-decision)),
+- a customer contract or regulation that requires a dedicated data location (see the [data residency investigation](requirements/data-residency-investigation.md), which is still open).
+
 ## 10. Cross-cutting concerns
 
 | Concern | Approach |
@@ -496,4 +551,4 @@ Details are in [database-design §4](database-design.md#4-multi-tenancy-and-isol
 
 ## 12. Out of scope for the MVP
 
-Message brokers and job queues (BullMQ/Redis, RabbitMQ, MQTT) until ADR-0001's triggers are met, background processing for imports above the MVP limits, microservices, Kubernetes, service mesh, event streaming platforms (Kafka), multi-region deployment, a per-tenant-database strategy, PDF report generation (deferred until its requirements are defined), Excel export, user-initiated rollback of committed imports, payments or billing, AI/ML forecasting, and real-time field integrations before Stage 6.
+Message brokers and job queues (BullMQ/Redis, RabbitMQ, MQTT) until ADR-0001's triggers are met, background processing for imports above the MVP limits, microservices, Kubernetes, service mesh, event streaming platforms (Kafka), multi-region deployment, a per-tenant-database strategy (planning stages and MVP exclusions in §9.1), PDF report generation (deferred until its requirements are defined), Excel export, user-initiated rollback of committed imports, payments or billing, AI/ML forecasting, and real-time field integrations before Stage 6.
